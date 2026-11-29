@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use App\Support\DefaultPurchaseContract;
+use App\Support\CameraPlatform;
 use App\Support\DoorCameraAccess;
 use App\Support\MailSettings;
 use Symfony\Component\Process\Process;
@@ -86,6 +87,7 @@ class SettingController extends Controller
                 'work_shift_auto_open_enabled' => filter_var(setting('work_shift_auto_open_enabled', true), FILTER_VALIDATE_BOOLEAN),
                 'customer_points_enabled' => filter_var(setting('customer_points_enabled', true), FILTER_VALIDATE_BOOLEAN),
                 'face_recognition_enabled' => filter_var(setting('face_recognition_enabled', false), FILTER_VALIDATE_BOOLEAN),
+                'face_pos_enabled' => filter_var(setting('face_pos_enabled', true), FILTER_VALIDATE_BOOLEAN),
                 'face_notify_modal_enabled' => filter_var(setting('face_notify_modal_enabled', false), FILTER_VALIDATE_BOOLEAN),
                 'face_visit_tracking_enabled' => filter_var(setting('face_visit_tracking_enabled', false), FILTER_VALIDATE_BOOLEAN),
                 'face_door_camera_enabled' => filter_var(setting('face_door_camera_enabled', false), FILTER_VALIDATE_BOOLEAN),
@@ -162,6 +164,7 @@ class SettingController extends Controller
             'work_shift_auto_open_enabled' => ['sometimes', 'boolean'],
             'customer_points_enabled' => ['sometimes', 'boolean'],
             'face_recognition_enabled' => ['sometimes', 'boolean'],
+            'face_pos_enabled' => ['sometimes', 'boolean'],
             'face_notify_modal_enabled' => ['sometimes', 'boolean'],
             'face_visit_tracking_enabled' => ['sometimes', 'boolean'],
             'face_door_camera_enabled' => ['sometimes', 'boolean'],
@@ -317,7 +320,8 @@ class SettingController extends Controller
         }
 
         $cameraChanged = $cameraListChanged || (bool) array_intersect([
-            'face_door_camera_enabled', 'face_cctv_snapshot_url', 'face_cctv_view_rtsp_url',
+            // Tắt/bật nhận diện hoặc camera cửa phải dừng/chạy dịch vụ camera ngay.
+            'face_recognition_enabled', 'face_door_camera_enabled', 'face_cctv_snapshot_url', 'face_cctv_view_rtsp_url',
             'face_cctv_auth', 'face_cctv_username', 'face_cctv_password',
             // These fields can cause the browser to auto-generate a new RTSP
             // source, so include them in the apply path as well.
@@ -433,7 +437,9 @@ class SettingController extends Controller
         // method and saving the Camera section would turn a successful write
         // into a 500 error.
         $response = back()->with('success', $cameraChanged && $cameraApplied
-            ? 'Đã lưu và áp dụng cấu hình camera mới.'
+            ? ($this->cameraState === 'stopped'
+                ? 'Đã lưu cài đặt. Camera Platform đang dừng (nhận diện hoặc camera cửa đang tắt, hoặc chưa có camera).'
+                : 'Đã lưu và áp dụng cấu hình camera mới.')
             : 'Đã lưu cài đặt');
 
         if ($cameraChanged && ! $cameraApplied) {
@@ -447,64 +453,20 @@ class SettingController extends Controller
     /** Lý do cụ thể khi không làm mới được Camera Platform (hiện trong thông báo sau khi lưu). */
     private ?string $cameraRefreshProblem = null;
 
+    /** running | stopped | error — kết quả đồng bộ Camera Platform sau khi lưu. */
+    private string $cameraState = 'running';
+
     private function applyDoorCameraConfiguration(): bool
     {
-        if (DoorCameraAccess::configuredCameras() === []) {
-            // Nothing is running yet, but saving an incomplete camera form is
-            // still valid and must not be reported as a failed application.
-            return true;
+        // CameraPlatform quyết định chạy hay dừng theo Cài đặt (nhận diện + camera cửa + camera RTSP),
+        // rồi khởi chạy hoặc nạp lại worker + MediaMTX trên cả Windows và Ubuntu.
+        $result = CameraPlatform::sync();
+        $this->cameraState = $result['state'];
+        if (! $result['ok']) {
+            $this->cameraRefreshProblem = $result['message'];
         }
 
-        try {
-            if (Artisan::call('camera-intelligence:configure') !== 0) {
-                Log::warning('Không thể tạo lại cấu hình Camera Intelligence sau khi lưu Cài đặt.');
-
-                return false;
-            }
-
-            // Nạp ngay worker đang chạy. Header khóa ngăn ứng dụng khác trên LAN
-            // yêu cầu service local đổi nguồn camera.
-            $reload = Http::timeout(8)->withHeaders(['X-Camera-Key' => DoorCameraAccess::key()])
-                ->post(rtrim((string) config('camera_intelligence.service_url'), '/').'/reload');
-            if (! $reload->successful()) {
-                Log::warning('Camera Intelligence từ chối nạp lại cấu hình RTSP.', ['status' => $reload->status()]);
-
-                return false;
-            }
-
-            // MediaMTX keeps RTSP sources in memory. Refresh it synchronously
-            // so the success notification means both the worker and WebRTC
-            // have moved to the saved address.  The worker was already reloaded
-            // above, therefore refresh-windows.ps1 deliberately does not stop
-            // its scheduled task a second time.
-            if (PHP_OS_FAMILY === 'Windows') {
-                $script = base_path('deploy/camera-platform/refresh-windows.ps1');
-                if (is_file($script)) {
-                    $refresh = new Process([
-                        'powershell.exe', '-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', $script,
-                    ], base_path(), timeout: 20);
-                    $refresh->run();
-                    if (! $refresh->isSuccessful()) {
-                        Log::warning('MediaMTX không thể nạp lại nguồn RTSP mới.', ['output' => trim($refresh->getErrorOutput())]);
-
-                        return false;
-                    }
-                }
-            }
-            return true;
-        } catch (\Illuminate\Http\Client\ConnectionException $exception) {
-            // Không kết nối được tới worker: dịch vụ Camera Platform chưa cài hoặc đang tắt (không phải lỗi lưu RTSP).
-            $this->cameraRefreshProblem = PHP_OS_FAMILY === 'Windows'
-                ? 'Camera Platform chưa chạy hoặc chưa được cài. Mở PowerShell (Run as administrator) tại thư mục QLBH và chạy: .\\deploy\\camera-platform\\install-windows.ps1'
-                : 'Camera Platform chưa chạy hoặc chưa được cài. Chạy: cd deploy/camera-platform && sudo docker compose up -d --build';
-            Log::warning('Không kết nối được Camera Platform để nạp lại cấu hình RTSP.', ['exception' => $exception->getMessage(), 'url' => config('camera_intelligence.service_url')]);
-
-            return false;
-        } catch (\Throwable $exception) {
-            Log::warning('Không thể làm mới Camera Platform sau khi đổi RTSP.', ['exception' => $exception->getMessage()]);
-
-            return false;
-        }
+        return $result['ok'];
     }
 
     /** Danh sách tài khoản ngân hàng đã bỏ khóa bí mật, dùng chung cho trang Cài đặt và dữ liệu chia sẻ toàn app. */

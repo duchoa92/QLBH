@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Models\Setting;
 use App\Support\ServerNetwork;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -40,7 +41,8 @@ class ServerNetworkController extends Controller
     public function apply(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'ip' => ['required', 'ipv4'],
+            'mode' => ['nullable', 'in:static,dhcp'],
+            'ip' => ['required_unless:mode,dhcp', 'nullable', 'ipv4'],
             'gateway' => ['nullable', 'ipv4'],
             'dns' => ['nullable', 'string', 'max:100', 'regex:/^(\d{1,3}(\.\d{1,3}){3})(,\d{1,3}(\.\d{1,3}){3}){0,3}$/'],
         ], [
@@ -58,13 +60,26 @@ class ServerNetworkController extends Controller
             return response()->json(['message' => 'Đang có một lần đổi IP chạy, vui lòng đợi nó xong.'], 409);
         }
 
-        $check = ServerNetwork::check($data['ip']);
+        if (($data['mode'] ?? 'static') === 'dhcp') {
+            if (! ServerNetwork::request(null, null, null, 'dhcp')) {
+                return response()->json(['message' => 'Không gửi được yêu cầu chuyển sang IP động. '.ServerNetwork::helperHint()], 500);
+            }
+            Setting::set('server_ip_mode', 'dhcp');
+            ServerNetwork::forgetHealth();
+
+            // IP mới do router cấp nên chưa biết; trang hỏi kết quả qua status() (new_ip có khi xong).
+            return response()->json(['started' => true, 'new_ip' => null, 'mode' => 'dhcp'], 202);
+        }
+
+        $check = ServerNetwork::check((string) $data['ip']);
         if (! ($check['ok'] ?? false)) {
             return response()->json(['message' => 'Không thể dùng IP '.$data['ip'].': '.($check['reason'] ?? $check['error'] ?? 'không rõ lý do').'.'], 422);
         }
         if (! ServerNetwork::request($data['ip'], $data['gateway'] ?? null, $data['dns'] ?? null)) {
             return response()->json(['message' => 'Không gửi được yêu cầu đổi IP. '.ServerNetwork::helperHint()], 500);
         }
+        Setting::set('server_ip_mode', 'static');
+        ServerNetwork::forgetHealth();
 
         return response()->json(['started' => true, 'new_ip' => $data['ip']], 202);
     }

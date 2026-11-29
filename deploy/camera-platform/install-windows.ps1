@@ -1,65 +1,102 @@
+<#
+.SYNOPSIS
+    Cai nen tang camera cua QLBH tren Windows: Python venv rieng, thu vien AI, model nhan dien khuon mat (YuNet + SFace),
+    FFmpeg, MediaMTX va tac vu nen. Dich vu nhan dien + dem luot khach chi CHAY khi Cai dat bat nhan dien va co camera;
+    tat nhan dien thi dich vu tu dung (xem control-windows.ps1).
+
+        powershell -ExecutionPolicy Bypass -File .\deploy\camera-platform\install-windows.ps1
+
+.PARAMETER Version   Phien ban MediaMTX.
+.PARAMETER Standby   Chi cai thanh phan, khong khoi chay va khong dong bo theo Cai dat
+                     (scripts\install-windows.ps1 dung che do nay vi luc do chua co database/camera).
+#>
 [CmdletBinding()]
 param(
-    [string]$Version = '1.16.1'
+    [string]$Version = '1.16.1',
+    [switch]$Standby
 )
 
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 $root = Split-Path -Parent $PSScriptRoot
 $project = Split-Path -Parent $root
 $runtime = Join-Path $PSScriptRoot 'runtime'
 $aiRoot = Join-Path $project 'camera-intelligence'
 $venv = Join-Path $aiRoot '.venv'
-$python = Join-Path $project 'camera-intelligence\.venv\Scripts\python.exe'
-$config = Join-Path $project 'camera-intelligence\config.yaml'
-$aiLauncher = Join-Path $project 'camera-intelligence\run-windows.ps1'
-$mediaConfig = Join-Path $PSScriptRoot 'mediamtx.yml'
+$python = Join-Path $venv 'Scripts\python.exe'
+$aiLauncher = Join-Path $aiRoot 'run-windows.ps1'
 $taskRegistrar = Join-Path $PSScriptRoot 'register-windows-task.ps1'
+$controlScript = Join-Path $PSScriptRoot 'control-windows.ps1'
 $taskName = 'QLBH Camera Intelligence'
-# This is deliberately a one-command installer. It keeps the Python runtime,
-# pip packages and model files inside camera-intelligence and never changes the
-# system Python installation.
-if (-not (Test-Path $aiRoot)) { throw 'Missing camera-intelligence directory.' }
-if (-not (Test-Path $aiLauncher)) { throw 'Missing camera-intelligence/run-windows.ps1.' }
-if (-not (Test-Path $taskRegistrar)) { throw 'Missing deploy/camera-platform/register-windows-task.ps1.' }
-$py = Get-Command py -ErrorAction SilentlyContinue
-if (-not $py) { throw 'Python Launcher (py.exe) was not found. Install 64-bit Python 3.10 to 3.14, then run this command again.' }
-$pythonVersion = $null
-foreach ($candidate in @('3.14', '3.13', '3.12', '3.11', '3.10')) {
-    & $py.Source "-$candidate" -c 'import sys; print(sys.version)' 2>$null | Out-Null
-    if ($LASTEXITCODE -eq 0) { $pythonVersion = $candidate; break }
+
+function Step($text) { Write-Host "`n==> $text" -ForegroundColor Cyan }
+
+# Giu Python, pip packages va model trong camera-intelligence; khong dong vao Python cua he thong.
+if (-not (Test-Path $aiRoot)) { throw 'Thieu thu muc camera-intelligence.' }
+if (-not (Test-Path $aiLauncher)) { throw 'Thieu camera-intelligence\run-windows.ps1.' }
+if (-not (Test-Path $taskRegistrar)) { throw 'Thieu deploy\camera-platform\register-windows-task.ps1.' }
+if (-not (Test-Path $controlScript)) { throw 'Thieu deploy\camera-platform\control-windows.ps1.' }
+
+function Get-PythonVersion {
+    $py = Get-Command py -ErrorAction SilentlyContinue
+    if (-not $py) { return $null }
+    foreach ($candidate in @('3.14', '3.13', '3.12', '3.11', '3.10')) {
+        & $py.Source "-$candidate" -c 'import sys; print(sys.version)' 2>$null | Out-Null
+        if ($LASTEXITCODE -eq 0) { return [PSCustomObject]@{ Launcher = $py.Source; Version = $candidate } }
+    }
+    return $null
 }
-if (-not $pythonVersion) { throw 'No supported 64-bit Python version was found. Install Python 3.10 to 3.14, then run this command again.' }
+
+Step 'Kiem tra Python 64-bit (3.10 - 3.14)'
+$found = Get-PythonVersion
+if (-not $found) {
+    $winget = Get-Command winget -ErrorAction SilentlyContinue
+    if ($winget) {
+        Write-Host '    Chua co Python; dang cai Python 3.12 bang winget (vai phut)...'
+        & $winget.Source install --id Python.Python.3.12 -e --silent --accept-package-agreements --accept-source-agreements
+        # Cap nhat PATH cho phien PowerShell hien tai de thay py.exe vua cai.
+        $env:PATH = [Environment]::GetEnvironmentVariable('PATH', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('PATH', 'User')
+        $found = Get-PythonVersion
+    }
+}
+if (-not $found) { throw 'Khong tim thay Python 64-bit 3.10 - 3.14 (py.exe). Cai Python tu python.org (tick "py launcher"), mo lai PowerShell roi chay lai lenh nay.' }
+Write-Host "    Dung Python $($found.Version)"
+
+function Stop-PlatformProcesses {
+    & $controlScript -Action Stop | Out-Null
+}
+
+# Ban cai cu co the bi hong (pip/pydantic mat file sau khi cai do hoac bi antivirus xoa). Neu venv khong chay duoc pip
+# hoac khong import duoc cac thu vien that, xoa va tao lai thay vi bao "da cai".
+$venvHealthy = $false
+if (Test-Path $python) {
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    & $python -m pip --version 2>$null | Out-Null
+    $venvHealthy = ($LASTEXITCODE -eq 0)
+    $ErrorActionPreference = $previous
+    if (-not $venvHealthy) {
+        Write-Host '    Moi truong Python cu bi hong (pip khong chay duoc); dang xoa va tao lai...' -ForegroundColor Yellow
+        Stop-PlatformProcesses
+        Remove-Item -LiteralPath $venv -Recurse -Force
+    }
+}
 if (-not (Test-Path $python)) {
-    & $py.Source "-$pythonVersion" -m venv $venv
-    if ($LASTEXITCODE -ne 0) { throw 'Could not create the Camera Intelligence virtual environment.' }
+    Step 'Tao moi truong Python rieng (camera-intelligence\.venv)'
+    & $found.Launcher "-$($found.Version)" -m venv $venv
+    if ($LASTEXITCODE -ne 0) { throw 'Khong tao duoc moi truong ao Python cho Camera Intelligence.' }
 }
-# Do not contact PyPI merely because the installer is run again.  The worker
-# can start fully offline when its existing venv is complete, which is common
-# after a temporary DNS or Internet outage at the shop.
-$dependencyProbe = 'import fastapi, uvicorn, pydantic, yaml, numpy, openvino, PIL, cv2'
-$baseDependencyProbe = 'import fastapi, uvicorn, pydantic, yaml, numpy, openvino, PIL'
-# A missing import deliberately exits Python with code 1.  Temporarily avoid
-# $ErrorActionPreference=Stop turning that expected probe result into a
-# terminating PowerShell error before the installer can repair it.
-$previousErrorAction = $ErrorActionPreference
+
+# Probe import THAT (from pydantic import BaseModel): "import pydantic" van qua duoc khi thu muc pydantic rong.
+$dependencyProbe = 'import fastapi, uvicorn, yaml, numpy, openvino, PIL, cv2; from pydantic import BaseModel'
+$previous = $ErrorActionPreference
 $ErrorActionPreference = 'Continue'
 & $python -c $dependencyProbe 2>$null
 $dependencyExitCode = $LASTEXITCODE
-$ErrorActionPreference = $previousErrorAction
+$ErrorActionPreference = $previous
 if ($dependencyExitCode -ne 0) {
-    Write-Host 'Some Camera Intelligence Python packages are missing; installing them now...'
-    $ErrorActionPreference = 'Continue'
-    & $python -c $baseDependencyProbe 2>$null
-    $baseDependencyExitCode = $LASTEXITCODE
-    $ErrorActionPreference = $previousErrorAction
-    # --isolated deliberately ignores a machine-level PIP_NO_INDEX setting.
-    # Such a setting is useful for locked-down builds, but otherwise leaves a
-    # new Camera Intelligence environment unable to fetch its first OpenCV
-    # wheel even though the Internet connection itself is healthy.
-    # A stale developer proxy at 127.0.0.1:9 is not a usable corporate proxy;
-    # it causes pip to fail even when direct HTTPS works. Remove only that
-    # exact known-invalid value for this child process and retain any real
-    # proxy configured by the machine.
+    Step 'Cai thu vien Camera Intelligence (FastAPI, OpenVINO, OpenCV...) - can Internet, co the mat vai phut'
+    # Bo proxy gia 127.0.0.1:9 (con sot tu moi truong phat trien) chi trong tien trinh nay; giu proxy that cua may.
     $clearedProxy = @{}
     foreach ($proxyName in @('HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy')) {
         $proxyValue = [Environment]::GetEnvironmentVariable($proxyName, 'Process')
@@ -69,16 +106,8 @@ if ($dependencyExitCode -ne 0) {
         }
     }
     try {
-        if ($baseDependencyExitCode -eq 0) {
-            # This is the normal upgrade path for an existing QLBH install:
-            # all AI packages are already compatible, only OpenCV is absent.
-            # Do not replace a proven OpenVINO/Pydantic stack just to add cv2.
-            & $python -m pip --isolated install --index-url 'https://pypi.org/simple' --only-binary=:all: --retries 5 --timeout 30 'opencv-python-headless==4.14.0.94'
-        } else {
-            # A newly created or incomplete environment needs the complete
-            # versioned set from requirements.txt.
-            & $python -m pip --isolated install --index-url 'https://pypi.org/simple' --only-binary=:all: --retries 5 --timeout 30 -r (Join-Path $aiRoot 'requirements.txt')
-        }
+        # --isolated bo qua PIP_NO_INDEX cap may; goi da ghim phien ban nen pip khong tai lai goi da dung.
+        & $python -m pip --isolated install --index-url 'https://pypi.org/simple' --only-binary=:all: --retries 5 --timeout 30 -r (Join-Path $aiRoot 'requirements.txt')
         $installExitCode = $LASTEXITCODE
     } finally {
         foreach ($proxyName in $clearedProxy.Keys) {
@@ -86,84 +115,88 @@ if ($dependencyExitCode -ne 0) {
         }
     }
     if ($installExitCode -ne 0) {
-        throw 'Could not install Camera Intelligence packages. Check Internet/DNS access to files.pythonhosted.org (and any configured proxy), then run this command again. If this is an offline machine, copy the verified camera-intelligence/.venv folder from a working machine with the same Python version.'
+        throw 'Khong cai duoc thu vien Camera Intelligence. Kiem tra Internet/DNS toi files.pythonhosted.org (va proxy neu co) roi chay lai. May offline: chep thu muc camera-intelligence\.venv tu may khac cung phien ban Python.'
     }
     & $python -c $dependencyProbe
-    if ($LASTEXITCODE -ne 0) { throw 'Camera Intelligence packages were installed but the Python dependency check still failed.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Da cai thu vien nhung kiem tra import van that bai. Xoa camera-intelligence\.venv roi chay lai.' }
 } else {
-    Write-Host 'Reusing the existing Camera Intelligence Python environment (no Internet download needed).'
+    Write-Host '    Thu vien Python da day du, bo qua tai lai.'
 }
+
+Step 'Tai/kiem tra model nhan dien khuon mat'
 & $python (Join-Path $aiRoot 'tools\fetch_models.py')
-if ($LASTEXITCODE -ne 0) { throw 'Could not download or verify the approved face models.' }
+if ($LASTEXITCODE -ne 0) { throw 'Khong tai hoac xac minh duoc model khuon mat da duyet.' }
+
+Step 'FFmpeg (ban LGPL, nam rieng trong du an)'
 New-Item -ItemType Directory -Force -Path $runtime | Out-Null
-# Task Scheduler does not inherit the user's PATH, so always keep FFmpeg local
-# to QLBH instead of relying on a version found only in an interactive shell.
 $ffmpegRoot = Join-Path $runtime 'ffmpeg'
 $ffmpegExe = Get-ChildItem -Path $ffmpegRoot -Filter 'ffmpeg.exe' -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-if (-not $ffmpegExe) {
-    # Reuse a verified FFmpeg already available to this Windows account. This
-    # keeps a repeat install working during an Internet outage; the launcher
-    # supports the same fallback for the scheduled background worker.
-    $systemFfmpeg = Get-Command ffmpeg -ErrorAction SilentlyContinue
-    if ($systemFfmpeg) {
-        $ffmpegExe = [PSCustomObject]@{ FullName = $systemFfmpeg.Source }
-    } else {
-        $ffmpegZip = Join-Path $runtime 'ffmpeg-win64-lgpl-shared.zip'
-        Invoke-WebRequest -Uri 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl-shared.zip' -OutFile $ffmpegZip
-        if (-not (Test-Path $ffmpegZip)) { throw 'Could not download the local LGPL FFmpeg runtime.' }
-        New-Item -ItemType Directory -Force -Path $ffmpegRoot | Out-Null
-        Expand-Archive -LiteralPath $ffmpegZip -DestinationPath $ffmpegRoot -Force
-        Remove-Item -LiteralPath $ffmpegZip -Force
-        $ffmpegExe = Get-ChildItem -Path $ffmpegRoot -Filter 'ffmpeg.exe' -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-    }
+if (-not $ffmpegExe -and -not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+    $ffmpegZip = Join-Path $runtime 'ffmpeg-win64-lgpl-shared.zip'
+    Invoke-WebRequest -Uri 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl-shared.zip' -OutFile $ffmpegZip
+    New-Item -ItemType Directory -Force -Path $ffmpegRoot | Out-Null
+    Expand-Archive -LiteralPath $ffmpegZip -DestinationPath $ffmpegRoot -Force
+    Remove-Item -LiteralPath $ffmpegZip -Force
+    $ffmpegExe = Get-ChildItem -Path $ffmpegRoot -Filter 'ffmpeg.exe' -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $ffmpegExe) { throw 'Goi FFmpeg khong chua ffmpeg.exe.' }
+} else {
+    Write-Host '    Da co FFmpeg.'
 }
-if (-not $ffmpegExe) { throw 'The local LGPL FFmpeg runtime does not contain ffmpeg.exe.' }
-$ffmpegDirectory = Split-Path -Parent $ffmpegExe.FullName
-$env:PATH = "$ffmpegDirectory;$env:PATH"
-& php (Join-Path $project 'artisan') camera-intelligence:configure
-if ($LASTEXITCODE -ne 0) { throw 'Cannot generate camera configuration from QLBH Settings.' }
-& $python (Join-Path $project 'camera-intelligence\tools\generate_mediamtx_config.py') --config $config --output $mediaConfig
+
+Step "MediaMTX $Version (may chu video WebRTC)"
 $exe = Join-Path $runtime 'mediamtx.exe'
 if (-not (Test-Path $exe)) {
     $zip = Join-Path $env:TEMP "mediamtx_v$Version`_windows_amd64.zip"
     Invoke-WebRequest -Uri "https://github.com/bluenviron/mediamtx/releases/download/v$Version/mediamtx_v$Version`_windows_amd64.zip" -OutFile $zip
     Expand-Archive -LiteralPath $zip -DestinationPath $runtime -Force
+    Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
+    if (-not (Test-Path $exe)) { throw 'Goi MediaMTX khong chua mediamtx.exe.' }
+} else {
+    Write-Host '    Da co MediaMTX.'
 }
-Get-Process mediamtx -ErrorAction SilentlyContinue | Stop-Process -Force
-Start-Process -FilePath $exe -ArgumentList @($mediaConfig) -WorkingDirectory $runtime -WindowStyle Hidden
 
-# A logon task keeps both MediaMTX and Camera Intelligence alive after every
-# reboot. The launcher now starts MediaMTX first, so WebRTC also returns after
-# Windows restarts instead of only the Python worker restarting.
+Step 'Tac vu tu chay khi dang nhap Windows'
 $taskRegistered = $false
 try {
-    & $taskRegistrar -ProjectRoot $project
-    Start-ScheduledTask -TaskName $taskName
+    & $taskRegistrar -ProjectRoot $project | Out-Null
     $taskRegistered = $true
 } catch {
-    # A manually started worker remains valid if a non-administrator account
-    # cannot create a Task Scheduler entry.  Keep installation usable and tell
-    # the operator exactly what is missing for automatic startup after reboot.
-    Write-Warning "Could not register the Windows startup task: $($_.Exception.Message)"
-    Write-Warning 'Camera Intelligence will start now, but run this installer from an Administrator PowerShell later to enable automatic startup after Windows logon.'
+    Write-Warning "Khong tao duoc tac vu khoi dong cung Windows: $($_.Exception.Message)"
+    Write-Warning 'Chay lai script nay bang PowerShell Administrator de bat tu khoi dong sau khi dang nhap Windows.'
 }
 
-# Start it now as well only when Task Scheduler did not bring the worker up.
-# Waiting avoids racing a duplicate worker against the scheduled launch.
-$workerReady = $false
-for ($attempt = 0; $attempt -lt 8; $attempt++) {
-    Start-Sleep -Milliseconds 500
-    if (Get-NetTCPConnection -LocalPort 9070 -State Listen -ErrorAction SilentlyContinue) {
-        $workerReady = $true
-        break
+# Tim PHP (Task Scheduler/Apache co the co PATH nho hon terminal Laragon).
+$phpCommand = Get-Command php -ErrorAction SilentlyContinue
+$php = if ($phpCommand) { $phpCommand.Source } else { $null }
+if (-not $php) {
+    $laragonPhp = Join-Path (Split-Path -Parent (Split-Path -Parent $project)) 'bin\php'
+    if (Test-Path $laragonPhp) {
+        $php = Get-ChildItem -Path $laragonPhp -Filter 'php.exe' -File -Recurse -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
     }
 }
-if (-not $workerReady) {
-    $powerShell = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
-    Start-Process -FilePath $powerShell -ArgumentList @('-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', $aiLauncher) -WindowStyle Hidden
+
+if ($Standby -or -not $php) {
+    # Chua co database/camera: de nen tang o trang thai cho, tat tac vu cho den khi Cai dat bat nhan dien.
+    if ($taskRegistered) { Disable-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue | Out-Null }
+    if (-not $php -and -not $Standby) { Write-Warning 'Khong tim thay PHP nen chua dong bo duoc theo Cai dat.' }
+    Write-Host ''
+    Write-Host 'Da cai xong Camera Platform (che do cho). Nen tang se TU CHAY khi trong QLBH ban bat "Nhan dien khuon mat",' -ForegroundColor Green
+    Write-Host 'bat "Camera cua", them camera RTSP roi bam Luu; tat nhan dien thi no tu dung.' -ForegroundColor Green
+    exit 0
 }
-if ($taskRegistered) {
-    Write-Host 'MediaMTX va Camera Intelligence da duoc khoi dong; dich vu AI se tu chay lai khi dang nhap Windows.'
-} else {
-    Write-Host 'MediaMTX va Camera Intelligence da duoc khoi dong cho phien lam viec hien tai.'
+
+Step 'Dong bo theo Cai dat QLBH (chay neu nhan dien dang bat va co camera, dung neu dang tat)'
+Push-Location $project
+try {
+    & $php (Join-Path $project 'artisan') camera-platform:sync
+    $syncExitCode = $LASTEXITCODE
+} finally {
+    Pop-Location
 }
+if ($syncExitCode -ne 0) {
+    Write-Warning 'Chua dong bo duoc theo Cai dat (database/camera chua san sang). Nen tang se tu chay khi ban luu cau hinh camera trong Cai dat.'
+    if ($taskRegistered) { Disable-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue | Out-Null }
+}
+Write-Host ''
+Write-Host 'Hoan tat. Bat/tat nhan dien trong Cai dat se tu khoi chay/dung Camera Platform.' -ForegroundColor Green

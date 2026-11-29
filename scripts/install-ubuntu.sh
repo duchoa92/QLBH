@@ -10,7 +10,7 @@
 #   --cloudflare-token <TOKEN>: cài Cloudflare Tunnel để truy cập từ internet (HTTPS hợp lệ, không cần mở cổng router).
 #   --tailscale [--tailscale-key <KEY>]: cài Tailscale (mạng riêng) để chủ cửa hàng truy cập từ xa an toàn.
 #   --rebuild: build lại giao diện ngay trên server (mặc định chỉ build khi chưa có public/build). Cập nhật sau này: sudo bash scripts/update.sh
-#   --no-camera: KHÔNG cài Docker / nền tảng camera (mặc định script cài Docker và chạy deploy/camera-platform nếu thư mục này có trong dự án).
+#   --no-camera: KHÔNG cài Docker / nền tảng camera (mặc định script cài sẵn nhận diện + đếm lượt khách; dịch vụ tự chạy khi Cài đặt bật nhận diện + camera, tự dừng khi tắt).
 #   --https: tạo CA nội bộ + chứng chỉ cho IP/tên máy chủ (camera điện thoại bắt buộc HTTPS); CA để tải ở /certs/rootCA.crt
 # Script chạy lại nhiều lần vẫn an toàn (không ghi đè .env, không tạo lại database).
 set -euo pipefail
@@ -313,27 +313,14 @@ chmod 644 /etc/cron.d/qlbh-disk-health
 bash "$APP_DIR/scripts/disk-health.sh" || true
 
 if [[ $WITH_CAMERA -eq 1 ]]; then
-    log "Nền tảng camera (Docker)"
-    CAM_DIR="$APP_DIR/deploy/camera-platform"
-    if [[ ! -d $CAM_DIR ]]; then
-        echo "Không thấy thư mục deploy/camera-platform trong dự án, bỏ qua bước camera." >&2
+    log "Nền tảng camera: đếm lượt khách + nhận diện khuôn mặt (Docker)"
+    if [[ ! -d $APP_DIR/camera-intelligence || ! -f $APP_DIR/scripts/install-camera-helper.sh ]]; then
+        echo "Không thấy camera-intelligence trong dự án, bỏ qua bước camera." >&2
     else
-        if ! command -v docker >/dev/null 2>&1; then
-            apt-get install -y docker.io
-        fi
-        if ! docker compose version >/dev/null 2>&1; then
-            apt-get install -y docker-compose-v2 || apt-get install -y docker-compose-plugin || apt-get install -y docker-compose
-        fi
-        systemctl enable --now docker
-        if docker compose version >/dev/null 2>&1; then
-            (cd "$CAM_DIR" && docker compose up -d --build) || echo "Chạy docker compose chưa thành công, xem lỗi ở trên." >&2
-            # Tự chạy lại các container khi bật máy / khi Docker khởi động lại.
-            (cd "$CAM_DIR" && docker compose ps -q | xargs -r docker update --restart unless-stopped >/dev/null) || true
-        elif command -v docker-compose >/dev/null 2>&1; then
-            (cd "$CAM_DIR" && docker-compose up -d --build) || echo "Chạy docker-compose chưa thành công, xem lỗi ở trên." >&2
-        else
-            echo "Không cài được Docker Compose. Cài thủ công rồi chạy: cd $CAM_DIR && sudo docker compose up -d --build" >&2
-        fi
+        # Cài Docker, dựng image, tải model AI và cho phép trang Cài đặt tự BẬT/TẮT dịch vụ.
+        # Dịch vụ chỉ chạy khi bật "Nhận diện khuôn mặt" + "Camera cửa" và có camera RTSP; tắt nhận diện thì tự dừng.
+        WEB_USER="$WEB_USER" PHP_BIN="$PHP_BIN" bash "$APP_DIR/scripts/install-camera-helper.sh" \
+            || echo "Chưa cài xong nền tảng camera (xem lỗi ở trên). Chạy lại: sudo bash scripts/install-camera-helper.sh" >&2
     fi
 fi
 
@@ -400,7 +387,7 @@ done
 
 log "Xong. Mở ${SCHEME}://${IP:-<ip-máy-chủ>}/setup để tạo database và tài khoản quản trị."
 if [[ $WITH_HTTPS -eq 1 ]]; then
-    echo "Điện thoại/máy khác cần cài chứng chỉ gốc để tin cậy HTTPS: mở http://${IP}/certs/rootCA.crt và cài đặt (xem docs/HUONG-DAN-CAI-DAT.md)."
+    echo "Điện thoại/máy khác cần cài chứng chỉ gốc để tin cậy HTTPS: mở http://${IP}/certs/rootCA.crt và cài đặt (xem docs/HUONG-DAN-CAI-DAT.html)."
 else
     echo "Lưu ý: camera điện thoại cần HTTPS. Chạy lại script với --https để tạo chứng chỉ nội bộ."
 fi

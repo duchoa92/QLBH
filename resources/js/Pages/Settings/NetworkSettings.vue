@@ -1,16 +1,13 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { usePage } from '@inertiajs/vue3'
-import { Network, Power, RefreshCw, RotateCw } from 'lucide-vue-next'
+import { Network, RefreshCw } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import FloatingInput from '@/Components/UI/FloatingInput.vue'
 import { useConfirm } from '@/Composables/useConfirm'
 
-// Mạng & máy chủ: đổi IP, khởi động lại, tắt máy ngay trong Cài đặt (Ubuntu và Windows).
+// Mạng & máy chủ: đổi IP ngay trong Cài đặt (Ubuntu và Windows). Tắt / khởi động lại nằm ở nút chức năng nổi (ServerPowerDialog).
 // Đổi IP máy chủ: quét mạng, hiện IP dùng được / không dùng được, kiểm tra IP nhập vào rồi đổi.
 // Việc đổi chạy nền trên máy chủ (tự hoàn tác nếu mất mạng). Sau khi đổi, trang tự chuyển sang địa chỉ mới.
-const props = defineProps({ powerOnly: { type: Boolean, default: false } })
-const serverOs = computed(() => usePage().props.serverOs)
 const confirmBox = useConfirm()
 const loading = ref(false)
 const error = ref('')
@@ -19,11 +16,9 @@ const newIp = ref('')
 const gateway = ref('')
 const dns = ref('')
 const showAdvanced = ref(false)
+const mode = ref('static')       // static = IP tĩnh (tự chọn) | dhcp = IP động do router cấp
+let modeTouched = false
 const phase = ref('idle')       // idle | changing | moved | failed | timeout
-const powerPassword = ref('')
-const powerError = ref('')
-const powerPhase = ref('idle') // idle | restarting | shutdown
-let powerTimer = null
 let oldDownSince = 0
 const resultMessage = ref('')
 const targetOrigin = ref('')
@@ -39,6 +34,7 @@ const scan = async () => {
     try {
         const { data } = await window.axios.get(route('settings.network.scan'))
         info.value = data
+        if (!modeTouched && data.is_static !== undefined) mode.value = data.is_static ? 'static' : 'dhcp'
         if (data.supported === false) error.value = data.message
         else if (data.error) error.value = data.error
         else if (data.status?.state === 'running' && Date.now() / 1000 - data.status.time < 300) { phase.value = 'changing'; startPolling(data.status.new_ip) }
@@ -57,7 +53,7 @@ const announceLastResult = (status) => {
     try { seen = window.sessionStorage.getItem('qlbh.ip.announced') } catch { /* bỏ qua */ }
     if (seen === String(status.time)) return
     try { window.sessionStorage.setItem('qlbh.ip.announced', String(status.time)) } catch { /* bỏ qua */ }
-    if (status.state === 'ok') toast.success(`Đổi IP thành công: máy chủ đang dùng ${status.new_ip || 'IP mới'}.`)
+    if (status.state === 'ok') toast.success(`Đã áp dụng: máy chủ đang dùng ${status.new_ip || 'IP mới'}.`)
     else if (status.state === 'failed') toast.error(`Đổi IP không thành công: ${status.message || 'máy giữ nguyên IP cũ.'}`)
 }
 
@@ -83,6 +79,7 @@ const problem = computed(() => {
     if (n < toInt(data.range_first) || n > toInt(data.range_last)) return `Nằm ngoài mạng ${data.network}/${data.prefix}. Chọn trong khoảng ${data.range_first} đến ${data.range_last}.`
     return ''
 })
+const setMode = (value) => { mode.value = value; modeTouched = true }
 const canSubmit = computed(() => info.value && !error.value && phase.value === 'idle' && fullIp.value && fullIp.value !== info.value.current_ip && !problem.value)
 
 const useIp = ip => { newIp.value = ip }
@@ -107,11 +104,32 @@ const submit = () => confirmBox.show({
     },
 })
 
+const submitDhcp = () => confirmBox.show({
+    title: 'Chuyển sang IP động (DHCP)',
+    message: 'Máy chủ sẽ nhận IP tự động từ router. IP có thể đổi mỗi khi router hoặc máy khởi động lại, các máy khác (điện thoại, máy tính tiền) sẽ phải mở lại bằng địa chỉ mới. Nên đặt "DHCP reservation" cho máy chủ trên router để IP không đổi. Kết nối hiện tại sẽ ngắt vài chục giây.',
+    confirmText: 'Chuyển sang IP động',
+    onConfirm: async () => {
+        try {
+            await window.axios.post(route('settings.network.apply'), { mode: 'dhcp' })
+            phase.value = 'changing'
+            resultMessage.value = ''
+            toast.info('Đã gửi yêu cầu, đang nhận IP từ router...')
+            startPolling(null)
+        } catch (e) {
+            const errors = e.response?.data?.errors
+            throw new Error(e.response?.data?.message || (errors ? Object.values(errors).flat().join(' ') : 'Không gửi được yêu cầu chuyển sang IP động.'))
+        }
+    },
+})
+
 // Trong lúc đổi: hỏi kết quả ở địa chỉ cũ; khi địa chỉ cũ không còn vào được thì chờ địa chỉ mới trả lời rồi chuyển sang.
 // Nếu trình duyệt chưa tin chứng chỉ của địa chỉ mới (nên không "gọi thử" được), sau 20 giây hiện nút mở địa chỉ mới bằng tay.
-const startPolling = (ip) => {
+const setTarget = (ip) => {
     const port = window.location.port ? `:${window.location.port}` : ''
-    targetOrigin.value = `${window.location.protocol}//${ip}${port}`
+    targetOrigin.value = ip ? `${window.location.protocol}//${ip}${port}` : ''
+}
+const startPolling = (ip) => {
+    setTarget(ip)
     pollStartedAt = Date.now()
     oldDownSince = 0
     clearInterval(pollTimer)
@@ -141,7 +159,7 @@ const poll = async () => {
             return
         }
         if (status?.state === 'ok') {
-            if (status.new_ip && status.new_ip !== window.location.hostname) { goToNewAddress(); return }
+            if (status.new_ip && status.new_ip !== window.location.hostname) { setTarget(status.new_ip); goToNewAddress(); return }
             stopPolling(); phase.value = 'idle'
             toast.success('Đổi IP thành công.')
             scan()
@@ -150,66 +168,27 @@ const poll = async () => {
     } catch { if (!oldDownSince) oldDownSince = Date.now() }
     if (reachable) return
     try {
+        // IP động: chưa biết địa chỉ mới nên không thể gọi thử; chỉ báo sau khi địa chỉ cũ mất liên lạc.
+        if (!targetOrigin.value) throw new Error('unknown target')
         await fetch(`${targetOrigin.value}/login`, { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(3000) })
         goToNewAddress()
     } catch {
         if (phase.value === 'changing' && oldDownSince && Date.now() - oldDownSince > 20000) {
             phase.value = 'moved'
-            toast.success('Máy chủ đã đổi IP. Bấm "Mở địa chỉ mới" để tiếp tục.')
+            toast.success(targetOrigin.value ? 'Máy chủ đã đổi IP. Bấm "Mở địa chỉ mới" để tiếp tục.' : 'Máy chủ đã chuyển sang IP động. Xem IP mới trên router hoặc màn hình máy chủ.')
         }
     }
 }
 const stopPolling = () => { clearInterval(pollTimer); pollTimer = null }
 
-// ---- Khởi động lại / tắt máy chủ ----
-const power = (action) => {
-    powerError.value = ''
-    if (!powerPassword.value) { powerError.value = 'Nhập mật khẩu của bạn để xác nhận.'; return }
-    const restart = action === 'restart'
-    confirmBox.show({
-        title: restart ? 'Khởi động lại máy chủ' : 'Tắt máy chủ',
-        message: restart
-            ? 'Máy chủ sẽ khởi động lại: phần mềm tạm ngừng khoảng 1-3 phút. Trang sẽ tự tải lại khi máy chủ sẵn sàng.'
-            : 'Máy chủ sẽ TẮT HẲN: phần mềm ngừng hoạt động cho đến khi có người bấm nút nguồn trên máy chủ. Chắc chắn tắt?',
-        confirmText: restart ? 'Khởi động lại' : 'Tắt máy',
-        onConfirm: async () => {
-            try {
-                await window.axios.post(route('settings.network.power'), { action, password: powerPassword.value })
-            } catch (e) {
-                const message = e.response?.data?.errors?.password?.[0] || e.response?.data?.message || 'Không gửi được yêu cầu.'
-                powerError.value = message
-                toast.error(message)
-                throw new Error(message)
-            }
-            powerPassword.value = ''
-            if (restart) { powerPhase.value = 'restarting'; toast.info('Đang khởi động lại máy chủ...'); watchRestart() }
-            else { powerPhase.value = 'shutdown'; toast.info('Máy chủ đang tắt. Muốn bật lại, bấm nút nguồn trên máy chủ.') }
-        },
-    })
-}
-const watchRestart = () => {
-    const startedAt = Date.now()
-    let wentDown = false
-    clearInterval(powerTimer)
-    powerTimer = window.setInterval(async () => {
-        if (Date.now() - startedAt > 8 * 60 * 1000) { clearInterval(powerTimer); powerPhase.value = 'idle'; toast.warning('Chưa thấy máy chủ chạy lại. Kiểm tra máy chủ.'); return }
-        try {
-            await fetch(`${window.location.origin}/login`, { cache: 'no-store', signal: AbortSignal.timeout(3000) })
-            // Phải thấy máy chủ ngừng trả lời rồi mới chờ nó chạy lại (tránh tải lại quá sớm khi chưa kịp tắt).
-            if (wentDown || Date.now() - startedAt > 60 * 1000) { clearInterval(powerTimer); toast.success('Máy chủ đã chạy lại.'); window.setTimeout(() => window.location.reload(), 800) }
-        } catch { wentDown = true }
-    }, 3000)
-}
-
 const retry = () => { phase.value = 'idle'; resultMessage.value = ''; scan() }
-onMounted(() => { if (!props.powerOnly) scan() })
-onBeforeUnmount(() => { stopPolling(); clearInterval(powerTimer) })
+onMounted(scan)
+onBeforeUnmount(stopPolling)
 </script>
 
 <template>
     <div class="space-y-4">
-        <div v-if="powerOnly" class="hidden" />
-        <div v-else-if="loading" class="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">Đang quét mạng để tìm IP đang được dùng (5-15 giây)...</div>
+        <div v-if="loading" class="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">Đang quét mạng để tìm IP đang được dùng (5-15 giây)...</div>
 
         <div v-else-if="error" class="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
             <p>{{ error }}</p>
@@ -219,13 +198,15 @@ onBeforeUnmount(() => { stopPolling(); clearInterval(powerTimer) })
         <template v-else-if="info">
             <!-- Đang đổi IP -->
             <div v-if="phase === 'changing'" class="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
-                <p class="font-bold">Đang đổi IP sang {{ targetOrigin.replace(/^https?:\/\//, '') }}...</p>
+                <p class="font-bold">{{ targetOrigin ? `Đang đổi IP sang ${targetOrigin.replace(/^https?:\/\//, '')}...` : 'Đang chuyển sang IP động, chờ router cấp IP...' }}</p>
                 <p>Kết nối có thể ngắt vài chục giây. Trang sẽ tự chuyển sang địa chỉ mới khi máy chủ sẵn sàng (cần đăng nhập lại vì địa chỉ khác). Nếu mất mạng, máy tự quay về IP cũ.</p>
             </div>
             <div v-if="phase === 'moved'" class="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
-                <p class="font-bold">Đã đổi IP. Máy chủ đang dùng {{ targetOrigin.replace(/^https?:\/\//, '') }}.</p>
-                <p>Nếu trình duyệt báo "không bảo mật", chọn Nâng cao → Tiếp tục. Cần đăng nhập lại ở địa chỉ mới.</p>
-                <a :href="`${targetOrigin}/settings?section=network`" class="inline-block rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700">Mở địa chỉ mới</a>
+                <p v-if="targetOrigin" class="font-bold">Đã đổi IP. Máy chủ đang dùng {{ targetOrigin.replace(/^https?:\/\//, '') }}.</p>
+                <p v-else class="font-bold">Máy chủ đã chuyển sang IP động.</p>
+                <p v-if="targetOrigin">Nếu trình duyệt báo "không bảo mật", chọn Nâng cao → Tiếp tục. Cần đăng nhập lại ở địa chỉ mới.</p>
+                <p v-else>IP mới do router cấp. Xem trong trang quản trị router (danh sách thiết bị) hoặc trên màn hình máy chủ, rồi mở lại phần mềm bằng địa chỉ đó.</p>
+                <a v-if="targetOrigin" :href="`${targetOrigin}/settings?section=network`" class="inline-block rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700">Mở địa chỉ mới</a>
             </div>
             <div v-if="phase === 'failed'" class="space-y-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
                 <p class="font-bold">Không đổi được IP. Máy giữ nguyên cấu hình cũ.</p>
@@ -240,7 +221,7 @@ onBeforeUnmount(() => { stopPolling(); clearInterval(powerTimer) })
             <section class="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <h2 class="flex items-center gap-2 text-sm font-bold text-slate-900"><Network :size="16" /> IP máy chủ hiện tại: <span class="font-mono">{{ info.current_ip }}</span></h2>
-                    <span class="rounded-full px-2.5 py-1 text-[11px] font-bold" :class="info.is_static ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'">{{ info.is_static ? 'IP tĩnh' : 'Tự động (DHCP) - nên cố định' }}</span>
+                    <span class="rounded-full px-2.5 py-1 text-[11px] font-bold" :class="info.is_static ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'">{{ info.is_static ? 'IP tĩnh' : 'IP động (DHCP)' }}</span>
                 </div>
                 <dl class="grid gap-x-4 gap-y-1 text-xs text-slate-600 sm:grid-cols-2">
                     <div>Mạng: <strong class="font-mono text-slate-800">{{ info.network }}/{{ info.prefix }}</strong> (card {{ info.interface }})</div>
@@ -254,9 +235,15 @@ onBeforeUnmount(() => { stopPolling(); clearInterval(powerTimer) })
 
             <section class="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
                 <div class="flex items-center justify-between gap-2">
-                    <h3 class="text-sm font-bold text-slate-900">Chọn IP mới</h3>
-                    <button type="button" class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100" :disabled="phase === 'changing'" @click="scan"><RefreshCw :size="13" /> Quét lại</button>
+                    <h3 class="text-sm font-bold text-slate-900">Cách cấp IP cho máy chủ</h3>
+                    <button v-if="mode === 'static'" type="button" class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100" :disabled="phase === 'changing'" @click="scan"><RefreshCw :size="13" /> Quét lại</button>
                 </div>
+                <div class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-xs font-bold" role="tablist" aria-label="Cách cấp IP">
+                    <button type="button" role="tab" :aria-selected="mode === 'static'" class="rounded-lg px-3 py-2 transition" :class="mode === 'static' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'" @click="setMode('static')">IP tĩnh (cố định)</button>
+                    <button type="button" role="tab" :aria-selected="mode === 'dhcp'" class="rounded-lg px-3 py-2 transition" :class="mode === 'dhcp' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'" @click="setMode('dhcp')">IP động (DHCP)</button>
+                </div>
+
+                <template v-if="mode === 'static'">
 
                 <div v-if="info.suggest" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
                     <span>Gợi ý: chọn trong khoảng <strong class="font-mono">{{ info.suggest.from }}</strong> đến <strong class="font-mono">{{ info.suggest.to }}</strong></span>
@@ -299,21 +286,19 @@ onBeforeUnmount(() => { stopPolling(); clearInterval(powerTimer) })
                 <div class="flex justify-end pt-1">
                     <button type="button" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-50" :disabled="!canSubmit" @click="submit">Đổi IP</button>
                 </div>
+                </template>
+
+                <template v-else>
+                    <div class="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
+                        <p>Máy chủ nhận IP tự động từ router, không cần chọn IP và không lo trùng.</p>
+                        <p class="text-amber-800">Lưu ý: IP có thể đổi khi router hoặc máy chủ khởi động lại; điện thoại và máy tính tiền sẽ phải mở lại bằng địa chỉ mới. Nên đặt <strong>DHCP reservation</strong> (gán IP theo địa chỉ MAC) cho máy chủ trên router để IP luôn giữ nguyên.</p>
+                    </div>
+                    <p v-if="!info.is_static" class="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">Máy chủ đang dùng IP động ({{ info.current_ip }}).</p>
+                    <div class="flex justify-end pt-1">
+                        <button type="button" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-50" :disabled="phase !== 'idle' || !info.is_static" @click="submitDhcp">{{ info.is_static ? 'Chuyển sang IP động' : 'Đang dùng IP động' }}</button>
+                    </div>
+                </template>
             </section>
         </template>
-
-        <section v-if="powerOnly || info" class="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-            <h3 class="flex items-center gap-2 text-sm font-bold text-slate-900"><Power :size="15" /> Tắt / khởi động lại máy chủ</h3>
-            <p class="text-xs text-slate-500">Máy chủ đang chạy {{ serverOs === 'windows' ? 'Windows' : 'Ubuntu/Linux' }}. Cần nhập lại mật khẩu của bạn để xác nhận.</p>
-            <p v-if="powerPhase === 'restarting'" class="rounded-md bg-blue-50 px-2.5 py-1.5 text-xs text-blue-900">Đang khởi động lại... trang sẽ tự tải lại khi máy chủ sẵn sàng.</p>
-            <p v-else-if="powerPhase === 'shutdown'" class="rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">Máy chủ đang tắt. Muốn bật lại, bấm nút nguồn trên máy chủ.</p>
-            <template v-else>
-                <FloatingInput id="power-password" v-model="powerPassword" secret label="Mật khẩu của bạn (để xác nhận)" :error="powerError" />
-                <div class="flex flex-wrap justify-end gap-2">
-                    <button type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50" @click="power('restart')"><RotateCw :size="14" /> Khởi động lại</button>
-                    <button type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white hover:bg-red-700" @click="power('shutdown')"><Power :size="14" /> Tắt máy</button>
-                </div>
-            </template>
-        </section>
     </div>
 </template>

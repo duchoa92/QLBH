@@ -390,9 +390,26 @@ try {
             $req = @{}
             foreach ($line in [IO.File]::ReadAllLines($ReqFile)) {
                 if ($line -match '^(ip|prefix|gateway|dns)=([0-9./,]{0,100})$') { $req[$Matches[1]] = $Matches[2] }
+                elseif ($line -match '^mode=(dhcp|static)$') { $req['mode'] = $Matches[1] }
                 elseif ($line.Trim()) { throw 'Yêu cầu có ký tự không hợp lệ.' }
             }
             Remove-Item -LiteralPath $ReqFile -Force
+            if ($req['mode'] -eq 'dhcp') {
+                # Chuyển sang IP động (DHCP): IP mới do router cấp, ghi vào new_ip khi xong để trang Cài đặt chuyển địa chỉ.
+                $ctx = Get-Context; $script:OldIp = $ctx.Ip
+                Write-Status 'running' 'Đang chuyển sang IP động...'
+                Set-DhcpIp $ctx.Index
+                $now = ''
+                for ($i = 0; $i -lt 20 -and -not $now; $i++) {
+                    Start-Sleep -Seconds 2
+                    $now = (Get-NetIPAddress -InterfaceIndex $ctx.Index -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notmatch '^169\.254\.' } | Select-Object -First 1 -ExpandProperty IPAddress)
+                }
+                if (-not $now) { throw 'Chưa nhận được IP từ router (DHCP). Kiểm tra router rồi thử lại.' }
+                $script:ReqIp = [string]$now
+                Update-App $script:OldIp $now
+                Write-Status 'ok' 'Đã chuyển sang IP động (DHCP).'
+                exit 0
+            }
             $script:ReqIp = [string]$req['ip']
             if (-not $script:ReqIp) { throw 'Yêu cầu thiếu IP.' }
             $ctx = Get-Context; $script:OldIp = $ctx.Ip

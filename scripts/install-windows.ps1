@@ -11,6 +11,8 @@
 .PARAMETER SkipScheduler   Không tạo Scheduled Task chạy schedule:run mỗi phút.
 .PARAMETER SkipStaticIp    Không hỏi cố định IP máy chủ (quét mạng, hiện IP dùng được/không dùng được).
 .PARAMETER SkipHelper      Không cài tác vụ nền cho trang Cài đặt (đổi IP, khởi động lại, tắt máy từ website).
+.PARAMETER SkipCamera      Không cài nền tảng camera (nhận diện khuôn mặt + đếm lượt khách: Python, model AI, MediaMTX, FFmpeg).
+                           Mặc định script cài sẵn; dịch vụ chỉ chạy khi bật "Nhận diện khuôn mặt" + "Camera cửa" trong Cài đặt và tự dừng khi tắt.
 #>
 param(
     [switch] $SkipLaragon,
@@ -18,6 +20,7 @@ param(
     [switch] $SkipScheduler,
     [switch] $SkipStaticIp,
     [switch] $SkipHelper,
+    [switch] $SkipCamera,
     [string] $LaragonRoot = 'C:\laragon'
 )
 
@@ -148,6 +151,23 @@ if (-not $SkipHelper) {
     & (Join-Path $PSScriptRoot 'install-windows-helper.ps1') -LaragonRoot $LaragonRoot
 }
 
+if (-not $SkipCamera) {
+    Step 'Cài nền tảng camera (đếm lượt khách + nhận diện khuôn mặt)'
+    $cameraInstaller = Join-Path $projectRoot 'deploy\camera-platform\install-windows.ps1'
+    if (Test-Path $cameraInstaller) {
+        try {
+            # -Standby: chỉ cài thành phần; lúc này chưa có database/camera nên chưa khởi chạy.
+            # Sau khi bật nhận diện + lưu camera trong Cài đặt, dịch vụ tự chạy; tắt nhận diện thì tự dừng.
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $cameraInstaller -Standby
+            if ($LASTEXITCODE -ne 0) { throw "Mã thoát $LASTEXITCODE" }
+        } catch {
+            Warn "Chưa cài xong nền tảng camera: $($_.Exception.Message). Phần còn lại vẫn dùng được; cài lại bằng: powershell -ExecutionPolicy Bypass -File deploy\camera-platform\install-windows.ps1"
+        }
+    } else {
+        Warn 'Không thấy deploy\camera-platform\install-windows.ps1, bỏ qua nền tảng camera.'
+    }
+}
+
 if (-not $SkipStaticIp -and [Environment]::UserInteractive) {
     Step 'Mạng: cố định IP máy chủ'
     $answer = (Read-Host 'Quét mạng và cố định/đổi IP máy chủ bây giờ? (script hiện IP dùng được và không dùng được) [Y/n]').Trim()
@@ -162,5 +182,6 @@ Step 'Hoàn tất phần tự động'
 Write-Host "    1) Mở Laragon > Start All (Apache + MySQL)."
 Write-Host "    2) Laragon > Menu > Preferences > General > Document Root = $projectRoot\public  (để truy cập được bằng IP máy, không chỉ qlbh.test)."
 Write-Host "    3) Mở http://localhost/setup  hoặc  http://$ip/setup  để tạo database và tài khoản quản trị."
-Write-Host "    4) Camera điện thoại cần HTTPS: xem docs\HUONG-DAN-CAI-DAT.md mục 'HTTPS cho camera'."
+Write-Host "    4) Camera điện thoại cần HTTPS: xem docs\HUONG-DAN-CAI-DAT.html mục 'HTTPS cho camera'."
 Write-Host "    5) Đổi IP, khởi động lại, tắt máy sau này: trong phần mềm vào Cài đặt > Mạng & máy chủ."
+if (-not $SkipCamera) { Write-Host "    6) Camera: vào Cài đặt > Khách hàng, bật Nhận diện khuôn mặt + Camera cửa, nhập RTSP rồi Lưu — dịch vụ tự chạy; tắt nhận diện thì tự dừng." }

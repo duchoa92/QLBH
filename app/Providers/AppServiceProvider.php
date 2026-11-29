@@ -93,6 +93,8 @@ class AppServiceProvider extends ServiceProvider
                 'work_shift_auto_open_enabled' => filter_var(setting('work_shift_auto_open_enabled', true), FILTER_VALIDATE_BOOLEAN),
                 // Nhận diện khuôn mặt khách: mặc định TẮT, chủ cửa hàng bật ở Thiết lập → Khách hàng.
                 'face_recognition_enabled' => filter_var(setting('face_recognition_enabled', false), FILTER_VALIDATE_BOOLEAN),
+                // Nhận diện khách tại POS (Cài đặt → Kho & bán hàng → POS). Chỉ có tác dụng khi nhận diện chung đang bật; mặc định BẬT.
+                'face_pos_enabled' => filter_var(setting('face_pos_enabled', true), FILTER_VALIDATE_BOOLEAN),
                 // Khi nhận ra khách bằng khuôn mặt: hiện thêm hộp thông báo chi tiết (mặc định TẮT, giữ cách hỏi ngay trong ô khách).
                 'face_notify_modal_enabled' => filter_var(setting('face_notify_modal_enabled', false), FILTER_VALIDATE_BOOLEAN),
                 // Ghi nhận lượt khách trước camera POS (kể cả khách lạ) để thống kê; mặc định TẮT.

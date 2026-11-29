@@ -524,7 +524,7 @@ const submit = async () => {
                 <div class="min-w-0">
                     <div class="text-sm font-bold text-slate-900">Nhận diện khuôn mặt</div>
                     <div v-if="!customer?.id" class="text-xs text-slate-500">Lưu khách hàng trước, rồi mở lại để đăng ký khuôn mặt.</div>
-                    <div v-else-if="!faceFeatureOn" class="text-xs text-amber-600">Tính năng đang tắt. Bật tại Thiết lập → Khách hàng.</div>
+                    <div v-else-if="!faceFeatureOn" class="text-xs text-amber-600">Tính năng đang tắt. Bật tại Cài đặt → Camera & nhận diện.</div>
                     <div v-else-if="faceRegistered" class="text-xs font-semibold text-emerald-600">Đã đăng ký, POS sẽ gợi ý khách khi đến quầy.</div>
                     <div v-else class="text-xs text-slate-500">Chưa đăng ký. Cần khách đồng ý trước khi lưu dữ liệu khuôn mặt.</div>
                 </div>

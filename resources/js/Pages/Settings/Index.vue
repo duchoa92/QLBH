@@ -19,7 +19,7 @@ import CloudStorageSettings from './CloudStorageSettings.vue'
 import MailSettings from './MailSettings.vue'
 import NetworkSettings from './NetworkSettings.vue'
 import { mergeLabelTemplate } from '@/utils/printLabels'
-import { Plus, Save, Trash2, Mail, Store, DatabaseBackup, Cloud, ChevronRight, CreditCard, Boxes, Printer, QrCode, HardDrive, RefreshCw, Volume2, Award, Network, Power } from 'lucide-vue-next'
+import { Plus, Save, Trash2, Mail, Store, DatabaseBackup, Cloud, ChevronRight, CreditCard, Boxes, Printer, QrCode, HardDrive, RefreshCw, Volume2, Award, Network, Camera as CameraIcon } from 'lucide-vue-next'
 import BackupsIndex from '@/Pages/Backups/Index.vue'
 import { liveBackupState } from '@/Services/backupState'
 import { VIET_QR_THEMES } from '@/Modules/POS/Payment/Utils/qrThemes'
@@ -179,7 +179,7 @@ const applySection = (section) => {
     else if (section === 'loyalty' && props.can_edit_settings) activeModal.value = section
     else if (section === 'mail' && props.can_edit_settings) activeModal.value = section
     else if (section === 'network' && props.can_edit_settings) activeModal.value = section
-    else if (section === 'power' && props.can_edit_settings) activeModal.value = section
+    else if (section === 'camera' && props.can_edit_settings) activeModal.value = section
     else if (!section) activeModal.value = null
 }
 
@@ -271,7 +271,8 @@ const SECTION_KEYS = {
     system: ['shop_name', 'print_shop_subtitle', 'print_shop_address', 'print_shop_phone', 'currency_symbol', 'currency_format', 'app_locale', 'app_timezone', 'date_format'],
     printing: ['print_template', 'print_paper_size', 'print_orientation', 'label_template', 'purchase_contract_title', 'purchase_contract_content'],
     inventory: ['allow_negative_stock', 'inventory_alert_enabled', 'inventory_alert_threshold', 'stock_import_vat_default', 'stock_import_vat_rate', 'pos_vat_default_enabled', 'pos_vat_default_scope', 'pos_vat_rate', 'pos_vat_used_enabled', 'pos_vat_used_default', 'pos_cost_price_suggestion_enabled', 'work_shift_opening_count_enabled', 'work_shift_auto_open_enabled'],
-    loyalty: ['customer_points_enabled', 'customer_points_amount_per_point', 'customer_points_basis', 'customer_points_debt_enabled', 'customer_points_debt_mode', 'customer_points_debt_percent', 'face_recognition_enabled', 'face_notify_modal_enabled', 'face_visit_tracking_enabled', 'face_door_camera_enabled', 'face_visit_retention_days', 'face_cameras', 'face_auto_learn_enabled', 'face_auto_learn_min_percent', 'face_auto_learn_margin_percent', 'face_auto_learn_cooldown_minutes'],
+    loyalty: ['customer_points_enabled', 'customer_points_amount_per_point', 'customer_points_basis', 'customer_points_debt_enabled', 'customer_points_debt_mode', 'customer_points_debt_percent'],
+    camera: ['face_recognition_enabled', 'face_pos_enabled', 'face_notify_modal_enabled', 'face_visit_tracking_enabled', 'face_door_camera_enabled', 'face_visit_retention_days', 'face_cameras', 'face_auto_learn_enabled', 'face_auto_learn_min_percent', 'face_auto_learn_margin_percent', 'face_auto_learn_cooldown_minutes'],
     payments: ['bank_accounts', 'bank_qr_theme', 'payment_voice_enabled', 'payment_voice_language'],
 }
 
@@ -403,6 +404,9 @@ const buildFormValues = () => ({
     face_recognition_enabled: liveSettings.value.face_recognition_enabled === true
         || liveSettings.value.face_recognition_enabled === 1
         || liveSettings.value.face_recognition_enabled === '1',
+    face_pos_enabled: liveSettings.value.face_pos_enabled !== false
+        && liveSettings.value.face_pos_enabled !== 0
+        && liveSettings.value.face_pos_enabled !== '0',
     face_notify_modal_enabled: liveSettings.value.face_notify_modal_enabled === true
         || liveSettings.value.face_notify_modal_enabled === 1
         || liveSettings.value.face_notify_modal_enabled === '1',
@@ -427,18 +431,83 @@ const buildFormValues = () => ({
 })
 const form = useForm(buildFormValues())
 
+// Hãng có sẵn: đường dẫn RTSP tự tạo khi đổi hãng / IP / kênh (không hiện ô nhập). Hãng "Khác" thì người dùng tự nhập URL.
+const cameraSignature = camera => `${camera.brand}|${String(camera.host || '').trim()}|${camera.channel}`
+let cameraSignatures = new Map()
+const rememberCameraSignatures = () => { cameraSignatures = new Map(form.face_cameras.map(camera => [camera.id, cameraSignature(camera)])) }
+rememberCameraSignatures()
+watch(() => form.face_cameras.map(cameraSignature).join('\n'), () => {
+    // Đặt lại / nạp lại dữ liệu đã lưu (form không còn "dirty"): chỉ nhớ chữ ký, không ghi đè URL đã lưu.
+    if (!form.isDirty) { rememberCameraSignatures(); return }
+    form.face_cameras.forEach((camera) => {
+        const signature = cameraSignature(camera)
+        if (cameraSignatures.get(camera.id) !== signature) applyCameraPreset(camera)
+    })
+    rememberCameraSignatures()
+})
+// Mở lại mục Camera hoặc nạp lại dữ liệu: nhớ lại chữ ký hiện tại để không ghi đè URL đã lưu.
+watch(() => form.isDirty, (dirty) => { if (!dirty) rememberCameraSignatures() })
+// Trước khi lưu: camera thuộc hãng có sẵn mà chưa có URL (vừa nhập IP) thì tạo ngay.
+const fillMissingCameraUrls = () => form.face_cameras.forEach((camera) => { if (camera.brand !== 'custom' && !camera.snapshot_url) applyCameraPreset(camera) })
+
+const activeCameraId = ref('')
+const currentCameraId = computed(() => (form.face_cameras.some(camera => camera.id === activeCameraId.value)
+    ? activeCameraId.value
+    : (form.face_cameras[0]?.id || '')))
 const addCamera = () => {
     if (form.face_cameras.length >= 8) return
-    const index = form.face_cameras.length + 1
+    // Chọn mã chưa dùng (xóa camera giữa chừng rồi thêm mới không được trùng mã).
+    let number = form.face_cameras.length + 1
+    while (form.face_cameras.some(camera => camera.id === `camera-${number}`)) number++
     form.face_cameras.push({
-        id: `camera-${index}`, name: `Camera ${index}`, enabled: true, brand: 'custom', host: '', channel: 1,
+        id: `camera-${number}`, name: `Camera ${number}`, enabled: true, brand: 'dahua', host: '', channel: 1,
         snapshot_url: '', view_rtsp_url: '', auth: 'basic', username: '', password: '', has_password: false,
     })
+    activeCameraId.value = `camera-${number}`
 }
 const removeCamera = index => {
     if (form.face_cameras.length <= 1) return
-    form.face_cameras.splice(index, 1)
+    const [removed] = form.face_cameras.splice(index, 1)
+    if (removed?.id === activeCameraId.value) activeCameraId.value = form.face_cameras[Math.max(0, index - 1)]?.id || ''
 }
+
+// Trạng thái từng camera lấy từ dịch vụ camera (hỏi 4 giây một lần khi đang mở mục Camera & nhận diện).
+// Màu tên tab: xanh = đang nhận hình, vàng = đang kiểm tra / chưa có hình, đỏ = dịch vụ chưa chạy, xám = tắt hoặc chưa lưu.
+const cameraStatus = ref(null)
+let cameraStatusTimer = null
+const loadCameraStatus = async () => {
+    try {
+        const { data } = await window.axios.get(route('settings.door-camera.status'))
+        cameraStatus.value = data
+    } catch {
+        cameraStatus.value = null
+    }
+}
+const TONES = {
+    off: { text: 'text-slate-400', dot: 'bg-slate-300', border: 'border-slate-400' },
+    unsaved: { text: 'text-slate-500', dot: 'bg-slate-400', border: 'border-slate-400' },
+    down: { text: 'text-rose-600', dot: 'bg-rose-500', border: 'border-rose-500' },
+    wait: { text: 'text-amber-600', dot: 'bg-amber-500', border: 'border-amber-500' },
+    ok: { text: 'text-emerald-700', dot: 'bg-emerald-500', border: 'border-emerald-500' },
+}
+const cameraTone = (camera) => {
+    const status = cameraStatus.value
+    const saved = status?.configured_cameras?.find(item => item.id === camera.id)
+    if (!camera.enabled) return { ...TONES.off, label: 'Camera đang tắt' }
+    if (!saved) return { ...TONES.unsaved, label: 'Chưa lưu hoặc chưa khai báo RTSP' }
+    if (!status.online) return { ...TONES.down, label: 'Dịch vụ camera chưa chạy' }
+    if (saved.receiving) return { ...TONES.ok, label: 'Đang nhận hình' }
+    return { ...TONES.wait, label: saved.message || 'Đang kiểm tra, chưa có hình' }
+}
+
+watch(() => activeModal.value === 'camera' && form.face_recognition_enabled, (visible) => {
+    clearInterval(cameraStatusTimer)
+    cameraStatusTimer = null
+    if (!visible) return
+    loadCameraStatus()
+    cameraStatusTimer = window.setInterval(loadCameraStatus, 4000)
+}, { immediate: true })
+onBeforeUnmount(() => clearInterval(cameraStatusTimer))
 
 watch(
     () => [props.settings.purchase_contract_title, props.settings.purchase_contract_content],
@@ -455,6 +524,7 @@ const modalTitles = {
     inventory: 'Kho & bán hàng',
     payments: 'Tài khoản thanh toán',
     loyalty: 'Khách hàng',
+    camera: 'Camera & nhận diện',
 }
 
 // Thẻ mục ở trang chính, gom theo nhóm công việc: cửa hàng, bán hàng, dữ liệu.
@@ -465,7 +535,6 @@ const settingGroups = computed(() => [
             { key: 'system', title: 'Thông tin & hệ thống', description: 'Tên, địa chỉ, số điện thoại, tiền tệ, ngày giờ.', icon: Store, tone: 'bg-blue-50 text-blue-700', hover: 'hover:border-blue-300', visible: props.can_edit_settings },
             { key: 'mail', title: 'Email gửi thư', description: 'SMTP để gửi liên kết quên mật khẩu.', icon: Mail, tone: 'bg-indigo-50 text-indigo-700', hover: 'hover:border-indigo-300', visible: props.can_edit_settings },
             { key: 'network', title: 'Mạng & máy chủ', description: 'Quét mạng, đổi IP máy chủ.', icon: Network, tone: 'bg-teal-50 text-teal-700', hover: 'hover:border-teal-300', visible: props.can_edit_settings },
-            { key: 'power', title: 'Tắt & khởi động lại', description: 'Khởi động lại hoặc tắt máy chủ.', icon: Power, tone: 'bg-red-50 text-red-700', hover: 'hover:border-red-300', visible: props.can_edit_settings },
             { key: 'printing', title: 'In ấn', description: 'Hóa đơn, khổ giấy, tem sản phẩm, hợp đồng.', icon: Printer, tone: 'bg-sky-50 text-sky-700', hover: 'hover:border-sky-300', visible: props.can_edit_settings },
         ],
     },
@@ -474,7 +543,8 @@ const settingGroups = computed(() => [
         cards: [
             { key: 'inventory', title: 'Kho & bán hàng', description: 'Tồn kho, POS, VAT.', icon: Boxes, tone: 'bg-amber-50 text-amber-700', hover: 'hover:border-amber-300', visible: props.can_manage_inventory_settings },
             { key: 'payments', title: 'Tài khoản thanh toán', description: 'Ngân hàng, VietQR, tự đối soát.', icon: CreditCard, tone: 'bg-violet-50 text-violet-700', hover: 'hover:border-violet-300', visible: props.can_manage_payment_accounts },
-            { key: 'loyalty', title: 'Khách hàng', description: 'Tích điểm, nhận diện khuôn mặt.', icon: Award, tone: 'bg-emerald-50 text-emerald-700', hover: 'hover:border-emerald-300', visible: props.can_edit_settings },
+            { key: 'loyalty', title: 'Khách hàng', description: 'Tích điểm khách hàng.', icon: Award, tone: 'bg-emerald-50 text-emerald-700', hover: 'hover:border-emerald-300', visible: props.can_edit_settings },
+            { key: 'camera', title: 'Camera & nhận diện', description: 'Camera cửa, đếm lượt khách, mẫu khuôn mặt.', icon: CameraIcon, tone: 'bg-cyan-50 text-cyan-700', hover: 'hover:border-cyan-300', visible: props.can_edit_settings },
         ],
     },
     {
@@ -498,6 +568,7 @@ const save = () => {
     const section = activeModal.value
     const keys = SECTION_KEYS[section]
     if (!keys || form.processing) return
+    if (section === 'camera') fillMissingCameraUrls()
 
     form.transform(data => Object.fromEntries(
         keys.map(key => [key, data[key]])
@@ -707,7 +778,7 @@ const bankLockedText = computed(() =>
 
 
         <BaseModal
-            v-if="(activeModal === 'system' && can_edit_settings) || (activeModal === 'payments' && can_manage_payment_accounts) || (activeModal === 'inventory' && can_manage_inventory_settings) || (activeModal === 'printing' && can_edit_settings) || (activeModal === 'loyalty' && can_edit_settings)"
+            v-if="(activeModal === 'system' && can_edit_settings) || (activeModal === 'payments' && can_manage_payment_accounts) || (activeModal === 'inventory' && can_manage_inventory_settings) || (activeModal === 'printing' && can_edit_settings) || (activeModal === 'loyalty' && can_edit_settings) || (activeModal === 'camera' && can_edit_settings)"
             :title="modalTitles[activeModal]"
             :size="'lg'"
             body-class="max-h-[70dvh] overflow-y-auto bg-slate-50/60 p-3 sm:p-4"
@@ -1169,89 +1240,137 @@ const bankLockedText = computed(() =>
                         </template>
                     </div>
                 </SettingCollapse>
+            </template>
 
-                <SettingCollapse v-model="form.face_recognition_enabled" switchable title="Nhận diện khuôn mặt" description="Nhận ra khách quen tại POS.">
-                    <div class="space-y-4 p-4">
-                        <template v-if="form.face_recognition_enabled">
-                            <div class="space-y-3 rounded-lg bg-slate-50 p-3">
-                                <SettingSwitch
-                                    v-model="form.face_notify_modal_enabled"
-                                    title="Hộp thông tin khi nhận ra khách"
-                                    description="Hiện tên, SĐT, công nợ để xác nhận. Tắt: chỉ gợi ý ở ô khách hàng."
-                                />
-                                <SettingSwitch
-                                    v-model="form.face_visit_tracking_enabled"
-                                    title="Ghi nhận lượt khách"
-                                    description="Lưu cả khách lạ để thống kê. Chỉ bật khi đã có biển báo camera."
-                                />
-                                <SettingSwitch
-                                    v-if="form.face_visit_tracking_enabled"
-                                    v-model="form.face_door_camera_enabled"
-                                    title="Camera cửa chạy nền"
-                                    description="AI chạy liên tục kể cả khi không mở POS."
-                                />
-                            </div>
+            <!-- ===== CAMERA & NHẬN DIỆN ===== -->
+            <template v-if="activeModal === 'camera'">
+                <div class="rounded-lg border border-slate-200 bg-white p-3">
+                    <SettingSwitch
+                        v-model="form.face_recognition_enabled"
+                        title="Nhận diện khuôn mặt và camera"
+                        description="Công tắc tổng. Bật thì mới hiện và chỉnh được các mục bên dưới, dịch vụ camera tự chạy khi bấm Lưu. Tắt thì dịch vụ camera dừng."
+                    />
+                </div>
 
-                            <SettingCollapse title="Danh sách camera" :description="`${form.face_cameras.length}/8 camera · cần luồng chính và sub-stream H.264`" :default-open="false">
-                                <div class="space-y-2 p-3">
-                                    <div v-for="(camera, index) in form.face_cameras" :key="camera.id" class="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
-                                        <div class="flex items-center gap-2">
-                                            <FloatingInput v-model="camera.name" class="min-w-0 flex-1" :name="`face_cameras.${index}.name`" label="Tên camera" placeholder-text="Camera lối vào" />
-                                            <label class="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-slate-600"><input v-model="camera.enabled" type="checkbox" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />Bật</label>
-                                            <button v-if="camera.id !== 'door-1'" type="button" class="shrink-0 rounded-md border border-rose-200 bg-rose-50 p-2 text-rose-700" aria-label="Xóa camera" @click="removeCamera(index)"><Trash2 :size="14" /></button>
-                                        </div>
-                                        <div class="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1.4fr_5rem]">
-                                            <FloatingSelect v-model="camera.brand" :name="`face_cameras.${index}.brand`" label="Hãng" :options="cameraBrandOptions" :show-placeholder="false" />
-                                            <FloatingInput v-model="camera.host" :name="`face_cameras.${index}.host`" label="IP / tên miền" placeholder-text="192.168.1.50" />
-                                            <FloatingInput v-model.number="camera.channel" class="col-span-2 sm:col-span-1" :name="`face_cameras.${index}.channel`" type="number" min="1" max="64" label="Kênh" />
-                                        </div>
-                                        <div v-if="camera.snapshot_url" class="grid gap-2 sm:grid-cols-3">
-                                            <FloatingSelect v-if="!isRtspCamera(camera)" v-model="camera.auth" :name="`face_cameras.${index}.auth`" label="Đăng nhập" :options="faceCctvAuthOptions" :show-placeholder="false" />
-                                            <FloatingInput v-if="isRtspCamera(camera) || camera.auth !== 'none'" v-model="camera.username" :name="`face_cameras.${index}.username`" label="Tài khoản" autocomplete="off" />
-                                            <FloatingInput v-if="isRtspCamera(camera) || camera.auth !== 'none'" v-model="camera.password" :name="`face_cameras.${index}.password`" secret :label="camera.has_password ? 'Mật khẩu (trống = giữ)' : 'Mật khẩu'" />
-                                        </div>
-                                        <SettingCollapse title="Đường dẫn RTSP" :description="camera.snapshot_url ? 'Đã có' : 'Chưa nhập'" :default-open="!camera.snapshot_url">
-                                            <div class="space-y-2 p-3">
-                                                <button type="button" :disabled="camera.brand === 'custom' || !camera.host" class="rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 disabled:cursor-not-allowed disabled:opacity-50" @click="applyCameraPreset(camera)">Điền theo hãng</button>
-                                                <FloatingInput v-model="camera.snapshot_url" :name="`face_cameras.${index}.snapshot_url`" label="Luồng chính (main-stream)" placeholder-text="rtsp://192.168.1.50:554/..." />
-                                                <p v-if="form.errors[`face_cameras.${index}.snapshot_url`]" class="text-xs text-rose-600">{{ form.errors[`face_cameras.${index}.snapshot_url`] }}</p>
-                                                <FloatingInput v-if="isRtspCamera(camera)" v-model="camera.view_rtsp_url" :name="`face_cameras.${index}.view_rtsp_url`" label="Luồng phụ (sub-stream H.264)" placeholder-text="rtsp://192.168.1.50:554/...sub..." />
-                                                <p v-if="form.errors[`face_cameras.${index}.view_rtsp_url`]" class="text-xs text-rose-600">{{ form.errors[`face_cameras.${index}.view_rtsp_url`] }}</p>
-                                            </div>
-                                        </SettingCollapse>
-                                    </div>
-                                    <button type="button" :disabled="form.face_cameras.length >= 8" class="inline-flex w-full items-center justify-center gap-1 rounded-md border border-dashed border-indigo-300 px-2.5 py-2 text-xs font-semibold text-indigo-700 disabled:opacity-50" @click="addCamera"><Plus :size="14" />Thêm camera</button>
-                                </div>
-                            </SettingCollapse>
-
-                            <DoorCameraSetup v-if="form.face_visit_tracking_enabled && form.face_door_camera_enabled && door_camera" :info="door_camera" />
-
-                            <SettingCollapse v-if="form.face_visit_tracking_enabled" title="Lưu trữ và tự học" description="Thời gian giữ lịch sử và tự học mẫu." :default-open="false">
-                                <div class="space-y-4 p-4">
-                                    <div class="max-w-xs">
-                                        <FloatingInput v-model="form.face_visit_retention_days" name="face_visit_retention_days" type="number" min="1" max="365" label="Tự xóa lịch sử khách sau (ngày)" />
-                                        <p class="mt-1 text-xs text-slate-500">Xóa lượt đến và ảnh camera cũ. Ảnh mẫu đã đăng ký được giữ.</p>
-                                        <p v-if="form.errors.face_visit_retention_days" class="text-xs text-rose-600">{{ form.errors.face_visit_retention_days }}</p>
-                                    </div>
-                                    <SettingSwitch
-                                        v-model="form.face_auto_learn_enabled"
-                                        title="Tự bổ sung mẫu khuôn mặt"
-                                        description="Chỉ thêm khi nhận rõ và không nhầm với người giống."
-                                    />
-                                    <div v-if="form.face_auto_learn_enabled" class="grid gap-3 sm:grid-cols-3">
-                                        <FloatingInput v-model.number="form.face_auto_learn_min_percent" name="face_auto_learn_min_percent" type="number" min="60" max="95" label="Độ giống tối thiểu (%)" />
-                                        <FloatingInput v-model.number="form.face_auto_learn_margin_percent" name="face_auto_learn_margin_percent" type="number" min="5" max="50" label="Cách biệt tối thiểu (%)" />
-                                        <FloatingInput v-model.number="form.face_auto_learn_cooldown_minutes" name="face_auto_learn_cooldown_minutes" type="number" min="10" max="1440" label="Chờ trước khi học lại (phút)" />
-                                    </div>
-                                    <p class="text-[11px] text-slate-500">Dùng YuNet + SFace/OpenVINO cố định để mẫu luôn tương thích.</p>
-                                </div>
-                            </SettingCollapse>
-                        </template>
-                        <p class="rounded-lg bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
-                            Khuôn mặt là dữ liệu sinh trắc học: chỉ đăng ký khi khách <strong>đồng ý</strong> và biết mục đích. Hệ thống chỉ lưu dữ liệu đặc trưng, không lưu ảnh. Tắt tính năng thì POS ngừng nhận diện; dữ liệu đã đăng ký vẫn giữ và xóa được ở trang Khách hàng.
-                        </p>
+                <template v-if="form.face_recognition_enabled">
+                <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                    <div class="px-4 pb-2 pt-3">
+                        <h3 class="text-sm font-bold text-slate-900">Danh sách camera</h3>
+                        <p class="mt-0.5 text-xs font-medium text-slate-500">{{ form.face_cameras.length }}/8 camera · cần luồng chính và sub-stream H.264</p>
                     </div>
-                </SettingCollapse>
+                    <div class="flex items-end gap-1 overflow-x-auto border-b border-slate-200 px-3" role="tablist" aria-label="Camera">
+                        <button
+                            v-for="(camera, index) in form.face_cameras"
+                            :key="camera.id"
+                            type="button"
+                            role="tab"
+                            :aria-selected="camera.id === currentCameraId"
+                            :title="cameraTone(camera).label"
+                            class="-mb-px inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-t-lg border-b-2 px-3 py-2 text-xs font-bold transition"
+                            :class="[cameraTone(camera).text, camera.id === currentCameraId ? `${cameraTone(camera).border} bg-slate-50` : 'border-transparent hover:bg-slate-50']"
+                            @click="activeCameraId = camera.id"
+                        >
+                            <span class="h-2 w-2 shrink-0 rounded-full" :class="cameraTone(camera).dot" aria-hidden="true" />
+                            {{ camera.name || `Camera ${index + 1}` }}
+                        </button>
+                        <button
+                            type="button"
+                            :disabled="form.face_cameras.length >= 8"
+                            class="mb-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-dashed border-indigo-300 text-indigo-700 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-40"
+                            title="Thêm camera"
+                            aria-label="Thêm camera"
+                            @click="addCamera"
+                        ><Plus :size="15" /></button>
+                    </div>
+                    <div class="space-y-2 p-3">
+<div v-for="(camera, index) in form.face_cameras" v-show="camera.id === currentCameraId" :key="camera.id" role="tabpanel" class="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
+                            <div class="flex items-center gap-2">
+                                <FloatingInput v-model="camera.name" class="min-w-0 flex-1" :name="`face_cameras.${index}.name`" label="Tên camera" placeholder-text="Camera lối vào" />
+                                <label class="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-slate-600"><input v-model="camera.enabled" type="checkbox" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />Bật</label>
+                                <button v-if="camera.id !== 'door-1'" type="button" class="shrink-0 rounded-md border border-rose-200 bg-rose-50 p-2 text-rose-700" aria-label="Xóa camera" @click="removeCamera(index)"><Trash2 :size="14" /></button>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1.4fr_5rem]">
+                                <FloatingSelect v-model="camera.brand" :name="`face_cameras.${index}.brand`" label="Hãng" :options="cameraBrandOptions" :show-placeholder="false" />
+                                <FloatingInput v-model="camera.host" :name="`face_cameras.${index}.host`" label="IP / tên miền" placeholder-text="192.168.1.50" />
+                                <FloatingInput v-model.number="camera.channel" class="col-span-2 sm:col-span-1" :name="`face_cameras.${index}.channel`" type="number" min="1" max="64" label="Kênh" />
+                            </div>
+                            <p v-if="camera.brand !== 'custom'" class="text-[11px] leading-relaxed text-slate-500">Đường dẫn RTSP (luồng chính và luồng phụ) tự tạo theo hãng, IP và kênh. Camera lạ không có trong danh sách: chọn <strong>Khác / tự nhập URL</strong>.</p>
+                            <p v-if="camera.brand !== 'custom' && (form.errors[`face_cameras.${index}.snapshot_url`] || form.errors[`face_cameras.${index}.view_rtsp_url`])" class="text-xs text-rose-600">Chưa tạo được đường dẫn RTSP: kiểm tra IP/tên miền và kênh.</p>
+                            <div v-if="camera.brand !== 'custom' || camera.snapshot_url" class="grid gap-2 sm:grid-cols-3">
+                                <FloatingSelect v-if="camera.brand === 'custom' && !isRtspCamera(camera)" v-model="camera.auth" :name="`face_cameras.${index}.auth`" label="Đăng nhập" :options="faceCctvAuthOptions" :show-placeholder="false" />
+                                <FloatingInput v-if="camera.brand !== 'custom' || isRtspCamera(camera) || camera.auth !== 'none'" v-model="camera.username" :name="`face_cameras.${index}.username`" label="Tài khoản" autocomplete="off" />
+                                <FloatingInput v-if="camera.brand !== 'custom' || isRtspCamera(camera) || camera.auth !== 'none'" v-model="camera.password" :name="`face_cameras.${index}.password`" secret :label="camera.has_password ? 'Mật khẩu (trống = giữ)' : 'Mật khẩu'" />
+                            </div>
+                            <SettingCollapse v-if="camera.brand === 'custom'" title="Đường dẫn RTSP tùy chọn" :description="camera.snapshot_url ? 'Đã có' : 'Chưa nhập'" :default-open="!camera.snapshot_url">
+                                <div class="space-y-2 p-3">
+                                    <FloatingInput v-model="camera.snapshot_url" :name="`face_cameras.${index}.snapshot_url`" label="Luồng chính (main-stream)" placeholder-text="rtsp://192.168.1.50:554/..." />
+                                    <p v-if="form.errors[`face_cameras.${index}.snapshot_url`]" class="text-xs text-rose-600">{{ form.errors[`face_cameras.${index}.snapshot_url`] }}</p>
+                                    <FloatingInput v-if="isRtspCamera(camera)" v-model="camera.view_rtsp_url" :name="`face_cameras.${index}.view_rtsp_url`" label="Luồng phụ (sub-stream H.264)" placeholder-text="rtsp://192.168.1.50:554/...sub..." />
+                                    <p v-if="form.errors[`face_cameras.${index}.view_rtsp_url`]" class="text-xs text-rose-600">{{ form.errors[`face_cameras.${index}.view_rtsp_url`] }}</p>
+                                </div>
+                            </SettingCollapse>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-[11px] font-medium text-slate-500">
+                            <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-emerald-500" />Đang nhận hình</span>
+                            <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-amber-500" />Đang kiểm tra / chưa có hình</span>
+                            <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-rose-500" />Dịch vụ chưa chạy</span>
+                            <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-slate-400" />Tắt hoặc chưa lưu</span>
+                        </div>
+                    </div>
+                </section>
+
+                    <SettingCollapse title="Camera cửa chạy nền" description="AI chạy liên tục trên máy chủ, kể cả khi không mở POS.">
+                        <div class="space-y-3 p-4">
+                            <SettingSwitch
+                                v-model="form.face_door_camera_enabled"
+                                title="Dùng camera cửa chạy nền"
+                                description="Tắt: chỉ dùng camera của máy POS khi mở POS."
+                            />
+                            <DoorCameraSetup v-if="form.face_door_camera_enabled && door_camera" :info="door_camera" />
+                        </div>
+                    </SettingCollapse>
+
+                    <SettingCollapse v-model="form.face_visit_tracking_enabled" switchable title="Ghi nhận lượt khách" description="Đếm khách ra vào, lưu cả khách lạ để thống kê. Bật riêng, không phụ thuộc POS.">
+                        <div v-if="form.face_visit_tracking_enabled" class="space-y-3 p-4">
+                            <div class="max-w-xs">
+                                <FloatingInput v-model="form.face_visit_retention_days" name="face_visit_retention_days" type="number" min="1" max="365" label="Tự xóa lịch sử khách sau (ngày)" />
+                                <p class="mt-1 text-xs text-slate-500">Xóa lượt đến và ảnh camera cũ. Ảnh mẫu đã đăng ký được giữ.</p>
+                                <p v-if="form.errors.face_visit_retention_days" class="text-xs text-rose-600">{{ form.errors.face_visit_retention_days }}</p>
+                            </div>
+                            <p class="rounded-lg bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">Chỉ bật khi đã có biển báo camera tại cửa hàng.</p>
+                        </div>
+                    </SettingCollapse>
+
+                    <SettingCollapse v-model="form.face_pos_enabled" switchable title="Nhận diện tại POS" description="Nhận ra khách quen khi vào bán hàng. Bật riêng, không phụ thuộc ghi nhận lượt khách.">
+                        <div v-if="form.face_pos_enabled" class="space-y-3 p-4">
+                            <SettingSwitch
+                                v-model="form.face_notify_modal_enabled"
+                                title="Hộp thông tin khi nhận ra khách"
+                                description="Hiện tên, SĐT, công nợ để xác nhận. Tắt: chỉ gợi ý ở ô khách hàng."
+                            />
+                        </div>
+                    </SettingCollapse>
+
+                    <SettingCollapse title="Tự học mẫu khuôn mặt" description="Tự bổ sung mẫu khi nhận rõ." :default-open="false">
+                        <div class="space-y-4 p-4">
+                            <SettingSwitch
+                                v-model="form.face_auto_learn_enabled"
+                                title="Tự bổ sung mẫu khuôn mặt"
+                                description="Chỉ thêm khi nhận rõ và không nhầm với người giống."
+                            />
+                            <div v-if="form.face_auto_learn_enabled" class="grid gap-3 sm:grid-cols-3">
+                                <FloatingInput v-model.number="form.face_auto_learn_min_percent" name="face_auto_learn_min_percent" type="number" min="60" max="95" label="Độ giống tối thiểu (%)" />
+                                <FloatingInput v-model.number="form.face_auto_learn_margin_percent" name="face_auto_learn_margin_percent" type="number" min="5" max="50" label="Cách biệt tối thiểu (%)" />
+                                <FloatingInput v-model.number="form.face_auto_learn_cooldown_minutes" name="face_auto_learn_cooldown_minutes" type="number" min="10" max="1440" label="Chờ trước khi học lại (phút)" />
+                            </div>
+                            <p class="text-[11px] text-slate-500">Dùng YuNet + SFace/OpenVINO cố định để mẫu luôn tương thích.</p>
+                        </div>
+                    </SettingCollapse>
+
+                    <p class="rounded-lg bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
+                        Khuôn mặt là dữ liệu sinh trắc học: chỉ đăng ký khi khách <strong>đồng ý</strong> và biết mục đích. Hệ thống chỉ lưu dữ liệu đặc trưng, không lưu ảnh. Tắt công tắc tổng thì dịch vụ camera dừng; dữ liệu đã đăng ký vẫn giữ và xóa được ở trang Khách hàng.
+                    </p>
+                </template>
             </template>
         </div>
         <template #footer>
@@ -1275,9 +1394,6 @@ const bankLockedText = computed(() =>
             <NetworkSettings />
         </BaseModal>
 
-        <BaseModal v-if="activeModal === 'power' && can_edit_settings" title="Tắt & khởi động lại hệ thống" size="md" body-class="max-h-[70dvh] overflow-y-auto bg-slate-50/60 p-3 sm:p-4" @close="closeModal">
-            <NetworkSettings power-only />
-        </BaseModal>
         <BaseModal v-if="activeModal === 'cloud' && can_manage_backups" title="Kho lưu trữ đám mây" size="lg" body-class="max-h-[70dvh] overflow-y-auto bg-slate-50/60 p-3 sm:p-4" @close="closeModal">
             <CloudStorageSettings :connections="cloud_connections" :oauth="cloud_oauth" />
         </BaseModal>

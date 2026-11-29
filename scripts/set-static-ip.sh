@@ -10,7 +10,7 @@
 set -euo pipefail
 
 IP_CIDR=""; GATEWAY=""; DNS=""; IFACE=""; REVERT=0; ASSUME_YES=0; LIST_ONLY=0
-JSON_ONLY=0; STATUS_ONLY=0; CHECK_IP=""; APPLY_REQ=0; WEB_MODE=0; STATUS_DONE=0; QUIET=0   # JSON_ONLY/CHECK_IP/APPLY_REQ: dùng cho trang Cài đặt của website
+JSON_ONLY=0; STATUS_ONLY=0; CHECK_IP=""; APPLY_REQ=0; WEB_MODE=0; STATUS_DONE=0; QUIET=0; DONE_MSG=""   # JSON_ONLY/CHECK_IP/APPLY_REQ: dùng cho trang Cài đặt của website
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --ip) IP_CIDR="${2:?thiếu giá trị cho --ip}"; shift 2 ;;
@@ -53,7 +53,7 @@ write_status() {  # state message
 finish_web() {
     local rc=$? msg=""
     [[ $WEB_MODE -eq 1 && $STATUS_DONE -eq 0 ]] || return 0
-    if [[ $rc -eq 0 ]]; then write_status ok "Đã đổi IP xong."
+    if [[ $rc -eq 0 ]]; then write_status ok "${DONE_MSG:-Đã đổi IP xong.}"
     else
         msg="$(tail -n +$((LOG_START + 1)) "$WEB_LOG" 2>/dev/null | grep -v -E '^[[:space:]]*$|^(═|===|Chạy |----|NetworkManager|[0-9]+: |default |[0-9.]+/[0-9]+ dev|[[:space:]])' | tail -n 2 | tr '\n' ' ')"
         write_status failed "${msg:-Không đổi được IP, máy giữ nguyên cấu hình cũ.}"
@@ -66,15 +66,25 @@ if [[ $APPLY_REQ -eq 1 ]]; then
     echo; echo "=== $(date '+%F %T') yêu cầu đổi IP từ website ==="
     trap finish_web EXIT
     [[ -f $REQ_FILE && ! -L $REQ_FILE && $(stat -c %s "$REQ_FILE") -lt 1024 ]] || { echo "Không có yêu cầu đổi IP hợp lệ."; exit 1; }
-    REQ_PREFIX=""
+    REQ_PREFIX=""; REQ_MODE="static"
     while IFS='=' read -r k v; do
+        if [[ $k == mode ]]; then
+            [[ $v == dhcp || $v == static ]] || { echo "Yêu cầu có chế độ không hợp lệ."; rm -f "$REQ_FILE"; exit 1; }
+            REQ_MODE="$v"; continue
+        fi
         [[ $v =~ ^[0-9./,]{0,100}$ ]] || { echo "Yêu cầu có ký tự không hợp lệ."; rm -f "$REQ_FILE"; exit 1; }
         case "$k" in ip) REQ_IP="$v" ;; prefix) REQ_PREFIX="$v" ;; gateway) GATEWAY="$v" ;; dns) DNS="$v" ;; esac
     done < "$REQ_FILE"
     rm -f "$REQ_FILE"
-    [[ -n $REQ_IP ]] || { echo "Yêu cầu thiếu IP."; exit 1; }
-    IP_CIDR="$REQ_IP"; [[ -n $REQ_PREFIX ]] && IP_CIDR="${REQ_IP}/${REQ_PREFIX}"
-    write_status running "Đang đổi IP..."
+    if [[ $REQ_MODE == dhcp ]]; then
+        # Chuyển sang IP động (DHCP): dùng lại nhánh --revert bên dưới; IP mới do router cấp, ghi vào new_ip khi xong.
+        REVERT=1; DONE_MSG="Đã chuyển sang IP động (DHCP)."
+        write_status running "Đang chuyển sang IP động..."
+    else
+        [[ -n $REQ_IP ]] || { echo "Yêu cầu thiếu IP."; exit 1; }
+        IP_CIDR="$REQ_IP"; [[ -n $REQ_PREFIX ]] && IP_CIDR="${REQ_IP}/${REQ_PREFIX}"
+        write_status running "Đang đổi IP..."
+    fi
 fi
 
 IFACE="${IFACE:-$(ip -4 route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}')}"
@@ -163,7 +173,11 @@ update_app_for_new_ip() {  # old new
 
     if replace_ip_in_file "$APP_DIR/camera-intelligence/config.yaml" "$old" "$new"; then
         ok "camera-intelligence/config.yaml: đã đổi IP trong cấu hình camera"
-        if [[ -d $APP_DIR/deploy/camera-platform ]] && command -v docker >/dev/null 2>&1; then
+        if [[ -x /usr/local/sbin/qlbh-camera-platform ]]; then
+            # Chỉ nạp lại khi dịch vụ đang chạy; nếu nhận diện đang tắt thì giữ nguyên trạng thái dừng.
+            /usr/local/sbin/qlbh-camera-platform restart >/dev/null 2>&1 \
+                && ok "Đã nạp lại nền tảng camera (nếu đang chạy)" || warn "Chưa nạp lại được camera: sudo /usr/local/sbin/qlbh-camera-platform restart"
+        elif [[ -d $APP_DIR/deploy/camera-platform ]] && command -v docker >/dev/null 2>&1; then
             (cd "$APP_DIR/deploy/camera-platform" && { docker compose restart >/dev/null 2>&1 || docker-compose restart >/dev/null 2>&1; }) \
                 && ok "Đã khởi động lại nền tảng camera" || warn "Chưa khởi động lại được camera: cd deploy/camera-platform && sudo docker compose restart"
         fi
@@ -226,10 +240,16 @@ if [[ $REVERT -eq 1 ]]; then
         rm -f /etc/netplan/99-qlbh-static.yaml
         netplan apply
     fi
-    sleep 5
-    NEW_IP_REV="$(ip -4 -o addr show dev "$IFACE" scope global | awk '{print $4; exit}')"; NEW_IP_REV="${NEW_IP_REV%/*}"
+    NEW_IP_REV=""
+    for _i in $(seq 1 20); do   # chờ router cấp IP, tối đa ~40 giây
+        sleep 2
+        NEW_IP_REV="$(ip -4 -o addr show dev "$IFACE" scope global | awk '{print $4; exit}')"; NEW_IP_REV="${NEW_IP_REV%/*}"
+        [[ -n $NEW_IP_REV ]] && break
+    done
     echo "Xong. IP hiện tại: ${NEW_IP_REV:-chưa có}"
+    CUR_IP="$OLD_IP_REV"; REQ_IP="$NEW_IP_REV"   # cho write_status: old_ip / new_ip
     [[ -n $NEW_IP_REV ]] && update_app_for_new_ip "$OLD_IP_REV" "$NEW_IP_REV"
+    if [[ $WEB_MODE -eq 1 && -z $NEW_IP_REV ]]; then echo "Chưa nhận được IP từ router (DHCP)."; exit 1; fi
     exit 0
 fi
 

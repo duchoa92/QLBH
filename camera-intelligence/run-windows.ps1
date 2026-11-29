@@ -54,6 +54,13 @@ if (-not $phpExecutable) {
 if ($phpExecutable) {
     Push-Location $project
     try {
+        # Nhan dien/camera cua dang TAT trong Cai dat thi khong khoi chay khi dang nhap Windows
+        # (ma 10 = Cai dat yeu cau dung; loi khac, vi du database chua len, thi van chay nhu cu).
+        & $phpExecutable (Join-Path $project 'artisan') camera-platform:sync --check 2>$null | Out-Null
+        if ($LASTEXITCODE -eq 10) {
+            Write-Output 'Nhan dien khuon mat dang tat trong Cai dat; Camera Intelligence khong khoi chay.'
+            exit 0
+        }
         & $phpExecutable (Join-Path $project 'artisan') camera-intelligence:configure
         if ($LASTEXITCODE -ne 0) {
             Write-Warning 'Khong the tao lai cau hinh Camera Intelligence tu Cai dat; dang dung config.yaml hien co.'

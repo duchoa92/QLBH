@@ -46,11 +46,15 @@ HEADER = {
 parser = argparse.ArgumentParser()
 parser.add_argument('--config', default='config.yaml')
 parser.add_argument('--output', required=True)
+# Windows/Laragon keeps the LAN certificate in storage/app/ssl (default below).
+# Ubuntu/nginx keeps it in /etc/ssl/qlbh, so the Docker helper passes it here.
+parser.add_argument('--certificate')
+parser.add_argument('--private-key')
 args = parser.parse_args()
 config = load_config(args.config)
 project_root = Path(args.config).resolve().parent.parent
-certificate = project_root / 'storage' / 'app' / 'ssl' / 'qlbh-lan.crt'
-private_key = project_root / 'storage' / 'app' / 'ssl' / 'qlbh-lan.key'
+certificate = Path(args.certificate) if args.certificate else project_root / 'storage' / 'app' / 'ssl' / 'qlbh-lan.crt'
+private_key = Path(args.private_key) if args.private_key else project_root / 'storage' / 'app' / 'ssl' / 'qlbh-lan.key'
 paths = {}
 for camera in config.cameras:
     if camera.enabled:

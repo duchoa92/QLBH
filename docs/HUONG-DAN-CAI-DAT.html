@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hướng dẫn cài đặt và khắc phục sự cố QLBH</title>
+<style>
+:root{--bg:#f8fafc;--card:#fff;--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;--brand:#059669;--brand-d:#047857;--code:#0f172a;--codebg:#f1f5f9}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1220;--card:#111a2e;--ink:#e5e7eb;--muted:#94a3b8;--line:#243049;--brand:#34d399;--brand-d:#6ee7b7;--code:#e2e8f0;--codebg:#0b1324}}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.layout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:0;max-width:1280px;margin:0 auto}
+nav.toc{position:sticky;top:0;align-self:start;height:100vh;overflow:auto;padding:1.25rem 1rem;border-right:1px solid var(--line)}
+nav.toc h2{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 .5rem}
+nav.toc a{display:block;padding:.28rem .5rem;border-radius:.5rem;color:var(--ink);text-decoration:none;font-size:.85rem}
+nav.toc a:hover{background:var(--codebg)}nav.toc a.sub{padding-left:1.25rem;color:var(--muted);font-size:.8rem}
+main{padding:1.5rem 1.5rem 4rem;min-width:0}
+header.hero{background:linear-gradient(135deg,#059669,#047857);color:#fff;border-radius:1rem;padding:1.25rem 1.5rem;margin-bottom:1.25rem}
+header.hero h1{margin:0 0 .25rem;font-size:1.5rem}header.hero p{margin:.15rem 0;opacity:.95}
+h1{font-size:1.6rem}h2{margin-top:2.5rem;padding-top:.5rem;border-top:2px solid var(--line);font-size:1.3rem;color:var(--brand-d)}
+h3{margin-top:1.75rem;font-size:1.1rem}h4{margin:1.4rem 0 .4rem;font-size:1rem}
+a{color:var(--brand-d)}code{background:var(--codebg);color:var(--code);padding:.1rem .35rem;border-radius:.35rem;font:.88em ui-monospace,Consolas,monospace}
+pre{position:relative;background:var(--codebg);border:1px solid var(--line);border-radius:.75rem;padding:.85rem 1rem;overflow:auto;margin:.6rem 0}
+pre code{background:none;padding:0;display:block;white-space:pre}
+pre .copy{position:absolute;top:.4rem;right:.4rem;font:600 .7rem system-ui;padding:.25rem .55rem;border:1px solid var(--line);border-radius:.45rem;background:var(--card);color:var(--muted);cursor:pointer}
+pre .copy:hover{color:var(--brand-d);border-color:var(--brand)}
+table{border-collapse:collapse;width:100%;margin:.8rem 0;background:var(--card);border:1px solid var(--line);border-radius:.6rem;display:block;overflow-x:auto}
+th,td{border-bottom:1px solid var(--line);padding:.5rem .7rem;text-align:left;vertical-align:top;font-size:.88rem}
+th{background:var(--codebg);font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+blockquote{margin:.8rem 0;padding:.6rem 1rem;border-left:4px solid var(--brand);background:var(--codebg);border-radius:0 .6rem .6rem 0;color:var(--muted)}
+.muted{color:var(--muted);font-size:.85em}
+.hostbox{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;background:var(--card);border:1px solid var(--line);border-radius:.75rem;padding:.75rem 1rem;margin:.8rem 0;position:sticky;top:.5rem;z-index:5;box-shadow:0 4px 14px -8px rgba(15,23,42,.4)}
+.hostbox input{padding:.4rem .6rem;border:1px solid var(--line);border-radius:.5rem;background:var(--bg);color:var(--ink);min-width:12rem;font:inherit}
+.hostbox button{padding:.45rem .8rem;border:0;border-radius:.5rem;background:var(--brand);color:#fff;font-weight:700;cursor:pointer}
+table.testlinks td:nth-child(2){white-space:nowrap}
+footer{margin-top:3rem;color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);padding-top:1rem}
+@media (max-width:900px){.layout{grid-template-columns:1fr}nav.toc{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:1rem}}
+@media print{nav.toc,.hostbox,pre .copy{display:none}.layout{display:block}}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav class="toc" id="toc"><h2>Mục lục</h2></nav>
+<main>
+<header class="hero">
+<h1>Hướng dẫn cài đặt và khắc phục sự cố QLBH</h1>
+<p>Cài đặt Ubuntu / Windows · mạng · sao lưu · camera nhận diện khuôn mặt và đếm lượt khách.</p>
+<p>Phát triển bởi Đức Hòa Computer – Vạn Xuân, Hưng Yên · ĐT/Zalo <strong>0906064789</strong> · fb.com/duchoait</p>
+</header>
+<h1 id="huong-dan-cai-at-qlbh">Hướng dẫn cài đặt QLBH</h1>
+<p><strong>3 việc:</strong> (1) tải mã nguồn → (2) chạy script cài đặt → (3) mở trang <code>/setup</code> và điền thông tin.</p>
+<blockquote>
+<p>Phát triển bởi Đức Hòa Computer – Vạn Xuân, Hưng Yên. Hỗ trợ: ĐT/Zalo <strong>0906064789</strong>, fb.com/duchoait</p>
+</blockquote>
+<p><strong>Lưu ý khi gõ lệnh:</strong> dán <strong>từng lệnh một</strong>, chờ chạy xong rồi dán lệnh tiếp. Không thêm dấu <code>\</code> ở cuối dòng.</p>
+<hr />
+<h2 id="a-cai-tren-ubuntu-2204-2404">A. Cài trên Ubuntu 22.04 / 24.04</h2>
+<h3 id="buoc-1-tai-ma-nguon-tu-github">Bước 1. Tải mã nguồn từ GitHub</h3>
+<pre><code class="language-bash">sudo apt update &amp;&amp; sudo apt install -y git unzip
+</code></pre>
+<pre><code class="language-bash">sudo git clone https://github.com/duchoa92/QLBH.git /var/www/qlbh
+</code></pre>
+<pre><code class="language-bash">cd /var/www/qlbh
+</code></pre>
+<p>Gõ <code>ls</code>, phải thấy <code>app</code>, <code>public</code>, <code>scripts</code>, <code>artisan</code>.</p>
+<blockquote>
+<p>Kho riêng tư: khi hỏi <em>Password</em>, dán <strong>Personal Access Token</strong> (GitHub → Settings → Developer settings → Personal access tokens → tick quyền <code>repo</code>), không dùng mật khẩu GitHub.
+Không dùng Git: tải file zip, rồi <code>sudo unzip qlbh.zip -d /var/www/qlbh</code>.</p>
+</blockquote>
+<h3 id="buoc-2-chay-script-cai-at-kem-tao-tai-khoan-database">Bước 2. Chạy script cài đặt (kèm tạo tài khoản database)</h3>
+<p>Chạy <strong>một lệnh duy nhất</strong>, đặt luôn tên và mật khẩu database (đổi <code>admin</code> và <code>MatKhau123</code> theo ý bạn):</p>
+<pre><code class="language-bash">cd /var/www/qlbh
+sudo bash scripts/install-ubuntu.sh --https --db-user admin --db-pass 'MatKhau123'
+</code></pre>
+<p>Muốn không để lộ mật khẩu trong lệnh, bỏ <code>--db-pass</code>, script sẽ hỏi bạn nhập (không hiện ký tự):</p>
+<pre><code class="language-bash">sudo bash scripts/install-ubuntu.sh --https --db-user admin
+</code></pre>
+<p>Script tự cài PHP, nginx, Composer, thư viện, quyền thư mục, lịch chạy nền, tường lửa, <strong>Docker (camera)</strong>, công cụ giám sát ổ đĩa <strong>và tạo tài khoản database</strong> đó. Các dịch vụ (nginx, PHP, MySQL, cron, Docker) được bật <strong>tự chạy khi bật máy</strong>. Nếu là <strong>laptop</strong>, script còn tắt chế độ ngủ và bỏ qua thao tác gập màn hình để website luôn chạy (nên cắm sạc thường xuyên). Chạy lại nhiều lần vẫn an toàn (chạy lại với mật khẩu mới sẽ đổi mật khẩu).</p>
+<table>
+<thead>
+<tr>
+<th>Tùy chọn</th>
+<th>Tác dụng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--https</code></td>
+<td>Bật HTTPS (<strong>cần để dùng camera điện thoại</strong>)</td>
+</tr>
+<tr>
+<td><code>--db-user admin</code></td>
+<td>Tên tài khoản database (chữ, số, gạch dưới)</td>
+</tr>
+<tr>
+<td><code>--db-pass 'MatKhau123'</code></td>
+<td>Mật khẩu database. Để trong dấu nháy đơn <code>' '</code></td>
+</tr>
+<tr>
+<td><code>--static-ip</code></td>
+<td><strong>Cố định IP</strong> máy chủ (mặc định giữ IP hiện tại). Đặt IP khác: <code>--ip 192.168.100.124/24 --gateway 192.168.100.1</code></td>
+</tr>
+<tr>
+<td><code>--cloudflare-token &lt;TOKEN&gt;</code></td>
+<td>Cài <strong>Cloudflare Tunnel</strong> để truy cập từ internet (xem mục G)</td>
+</tr>
+<tr>
+<td><code>--tailscale</code></td>
+<td>Cài <strong>Tailscale</strong> để chủ cửa hàng truy cập từ xa an toàn (xem mục G)</td>
+</tr>
+<tr>
+<td><code>--no-camera</code></td>
+<td><strong>Không</strong> cài Docker / nền tảng camera. Mặc định script cài sẵn nền tảng camera (Docker + image + model AI); dịch vụ chỉ <strong>chạy khi bật nhận diện</strong> trong phần mềm (xem mục I)</td>
+</tr>
+<tr>
+<td><code>--with-mariadb</code></td>
+<td>Cài thêm MariaDB nếu máy <strong>chưa có</strong> MySQL/MariaDB</td>
+</tr>
+<tr>
+<td><code>--server-name qlbh.local</code></td>
+<td>Dùng tên miền thay vì IP</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Tài khoản này chỉ được tạo/xóa database có <strong>tên bắt đầu bằng <code>qlbh</code></strong> (ví dụ <code>qlbh</code>), không đụng được database khác.</li>
+<li>Thông tin được lưu ở <code>/root/qlbh-db-credentials.txt</code> (xem lại bằng <code>sudo cat /root/qlbh-db-credentials.txt</code>).</li>
+<li>Trang <code>/setup</code> sẽ <strong>tự điền sẵn</strong> tên tài khoản này, và ô mật khẩu hiện <code>••••••••  (đã đặt sẵn)</code>: bạn <strong>để trống</strong> ô đó là được. Mật khẩu không bị gửi ra trình duyệt, và được xóa khỏi file cấu hình tạm sau khi cài xong.</li>
+<li>Không dùng <code>--db-user</code> và có <code>--with-mariadb</code>: script tự tạo user <code>qlbh</code> với mật khẩu ngẫu nhiên.</li>
+</ul>
+<h3 id="tu-chay-khi-bat-may-va-canh-bao-o-ia">Tự chạy khi bật máy và cảnh báo ổ đĩa</h3>
+<ul>
+<li><strong>Tự chạy khi bật máy:</strong> script bật khởi động cùng hệ thống cho nginx, PHP-FPM, MySQL/MariaDB, cron và Docker (các container camera được đặt tự chạy lại). Bật máy lên là website dùng được, không cần gõ lệnh.</li>
+<li><strong>Cảnh báo ổ đĩa ngay trên màn hình:</strong> cứ 15 phút máy chủ kiểm tra ổ đĩa một lần. Thanh cảnh báo hiện ở đầu các trang quản trị (người có quyền <em>Quản lý sao lưu</em> mới thấy), <strong>nội dung lỗi hiện trước</strong> (SMART báo hỏng, lỗi đọc/ghi ổ đĩa, ổ bị chuyển sang chỉ đọc), <strong>dung lượng hiện bên dưới dạng thanh đồ họa</strong> (xanh / vàng từ 85% / đỏ từ 95% hoặc còn dưới 2 GB) kèm nút <strong>Sao lưu ngay</strong>. Bấm <strong>X</strong> để thu gọn vào nút chức năng nổi. Máy ảo thường không đọc được SMART, khi đó vẫn cảnh báo theo dung lượng và lỗi hệ thống.</li>
+<li><strong>Cảnh báo lịch chạy nền:</strong> nếu cron ngừng chạy hơn 5 phút, website hiện thanh đỏ "Lịch chạy nền chưa hoạt động: sao lưu tự động KHÔNG chạy".</li>
+</ul>
+<h3 id="buoc-3-tao-tai-khoan-database-bang-tay-chi-khi-khong-dung-db-user">Bước 3. Tạo tài khoản database bằng tay (chỉ khi không dùng <code>--db-user</code>)</h3>
+<p>Trên Ubuntu, user <code>root</code> của MySQL/MariaDB <strong>không đăng nhập được từ trang web</strong> (lỗi <em>Access denied for user 'root'@'localhost'</em>). Tạo user riêng:</p>
+<pre><code class="language-bash">sudo mysql
+</code></pre>
+<p>Khi thấy <code>mysql&gt;</code>, dán (đổi <code>MatKhauManh123</code>):</p>
+<pre><code class="language-sql">CREATE USER 'admin'@'localhost' IDENTIFIED BY 'MatKhauManh123';
+GRANT ALL PRIVILEGES ON `qlbh%`.* TO 'admin'@'localhost';
+FLUSH PRIVILEGES;
+EXIT;
+</code></pre>
+<blockquote>
+<p>Không muốn tạo user: ở trang setup chọn <strong>SQLite</strong> (không cần user, mật khẩu). Hợp với cửa hàng nhỏ, ít máy cùng dùng.</p>
+</blockquote>
+<h3 id="buoc-4-mo-trang-setup">Bước 4. Mở trang setup</h3>
+<p>Mở <code>https://&lt;IP-máy-chủ&gt;/setup</code> (hoặc <code>http://</code> nếu không dùng <code>--https</code>). Lần đầu trình duyệt báo "Không bảo mật": bấm <strong>Nâng cao → Tiếp tục</strong>. Sang phần <strong>C</strong>.</p>
+<hr />
+<h2 id="b-cai-tren-windows-1011-laragon">B. Cài trên Windows 10/11 (Laragon)</h2>
+<ol>
+<li>Cài Git: mở PowerShell, chạy <code>winget install --id Git.Git -e</code>, rồi <strong>đóng và mở lại</strong> PowerShell.</li>
+<li>Tải mã nguồn (hoặc giải nén <code>qlbh.zip</code> vào <code>C:\laragon\www\qlbh</code>):
+   <code>powershell
+   git clone https://github.com/duchoa92/QLBH.git C:\laragon\www\qlbh</code></li>
+<li>Mở <strong>PowerShell bằng Run as administrator</strong>, chạy:
+   <code>powershell
+   cd C:\laragon\www\qlbh
+   powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1</code></li>
+<li>Mở <strong>Laragon</strong> → <strong>Start All</strong>. Nếu script báo đã sửa <code>php.ini</code> thì Stop All rồi Start All.</li>
+<li>Laragon → Menu → <strong>Preferences</strong> → <strong>General</strong> → <strong>Document Root</strong> = <code>C:\laragon\www\qlbh\public</code> → Stop All → Start All.</li>
+<li>Mở <code>http://localhost/setup</code>. Sang phần <strong>C</strong>. Với Laragon, database dùng user <code>root</code>, mật khẩu để trống.</li>
+</ol>
+<p><strong>HTTPS cho camera:</strong> chạy <code>powershell -ExecutionPolicy Bypass -File scripts\windows-https.ps1</code>, rồi Laragon → Menu → Apache → SSL → <strong>Enabled</strong> → Stop All → Start All.</p>
+<hr />
+<h2 id="c-ien-trang-setup">C. Điền trang <code>/setup</code></h2>
+<p>Có 4 bước (Database → Quản trị → Cửa hàng → Xác nhận). Trang chỉ chạy một lần, xong sẽ chuyển về trang đăng nhập.</p>
+<p><strong>1. Cơ sở dữ liệu</strong></p>
+<table>
+<thead>
+<tr>
+<th>Môi trường</th>
+<th>Máy chủ</th>
+<th>Cổng</th>
+<th>Tài khoản</th>
+<th>Mật khẩu</th>
+<th>Tên database</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ubuntu (MySQL/MariaDB)</td>
+<td><code>127.0.0.1</code></td>
+<td><code>3306</code></td>
+<td>tên bạn đặt ở <code>--db-user</code> (ví dụ <code>admin</code>)</td>
+<td>mật khẩu ở <code>--db-pass</code></td>
+<td><code>qlbh</code></td>
+</tr>
+<tr>
+<td>Laragon (Windows)</td>
+<td><code>127.0.0.1</code></td>
+<td><code>3306</code> (hoặc <code>3307</code> nếu MySQL dùng cổng đó)</td>
+<td><code>root</code></td>
+<td>để trống</td>
+<td><code>qlbh</code></td>
+</tr>
+<tr>
+<td>SQLite</td>
+<td>–</td>
+<td>–</td>
+<td>–</td>
+<td>–</td>
+<td><code>qlbh</code></td>
+</tr>
+</tbody>
+</table>
+<p>Nếu đã chạy script với <code>--db-user</code>, hai ô <strong>Tên người dùng</strong> và <strong>Mật khẩu</strong> đã có sẵn, bạn không cần gõ lại. Bấm <strong>Kiểm tra kết nối</strong> (phải báo xanh "Kết nối thành công") → <strong>Tiếp tục</strong>. Database phải <strong>trống</strong>; trang không ghi đè dữ liệu đã có.</p>
+<p><strong>2. Quản trị viên:</strong> tên đăng nhập, họ tên, số điện thoại, email, mật khẩu (từ 8 ký tự). Các ô họ tên, số điện thoại, email có chữ gợi ý mờ (Đức Hòa, 0906064789, duchoa.92@gmail.com): bạn nhập thông tin thật của mình. Ghi nhớ tài khoản này.</p>
+<p><strong>3. Cửa hàng và hệ thống</strong> (cài đặt luôn, sau này vẫn sửa được trong <em>Cài đặt</em>): <strong>tên cửa hàng</strong>, số điện thoại, địa chỉ (in trên hóa đơn), <strong>ngôn ngữ</strong> (Tiếng Việt / English), <strong>múi giờ</strong>, <strong>định dạng ngày</strong> (có hiện ví dụ ngày hôm nay), <strong>định dạng số tiền</strong> và <strong>ký hiệu tiền tệ</strong> (mặc định ₫). Cũng ở bước này có công tắc <strong>Sao lưu tự động hằng ngày</strong> (mặc định BẬT, 02:00): bật ngay từ khi cài, không phải vào Cài đặt.</p>
+<p><strong>4. Xác nhận:</strong>
+- Ô <strong>Lịch chạy nền (cron)</strong> là công tắc có hiện rõ <strong>✓ BẬT</strong> (xanh) hoặc <strong>✗ TẮT</strong> (đỏ). Cron là "đồng hồ" chạy mỗi phút để website tự làm: <strong>sao lưu tự động</strong> theo giờ hẹn, <strong>nhắc việc</strong> lúc 08:00 mỗi ngày, <strong>nhắc công nợ</strong> sáng thứ Hai, <strong>dọn dữ liệu cũ</strong> hằng đêm. <strong>Nên để BẬT</strong>; nếu TẮT, các việc đó sẽ không tự chạy. Nếu script đã cài sẵn thì trang hiện "ĐÃ BẬT SẴN".
+- Bấm <strong>Khởi tạo</strong>. Khi thấy <strong>"Thiết lập thành công"</strong>, trang hiện đầy đủ: địa chỉ đăng nhập, tài khoản và mật khẩu quản trị, thông tin cửa hàng và hệ thống, cấu hình database (máy chủ, tên, tài khoản, mật khẩu), tình trạng lịch chạy nền, các dịch vụ tự chạy khi bật máy và dung lượng ổ đĩa. <strong>Thông tin này chỉ hiện một lần</strong>: bấm <strong>Tải file (.txt)</strong> hoặc <strong>Sao chép</strong> để lưu lại, rồi bấm <strong>Đăng nhập</strong>.
+- Cuối trang có mục <strong>"Cài chứng chỉ tin cậy"</strong> (khi dùng HTTPS) kèm nút tải và hướng dẫn cho Android, iPhone, Windows.</p>
+<hr />
+<h2 id="d-cai-chung-chi-tren-ien-thoai-e-dung-camera">D. Cài chứng chỉ trên điện thoại (để dùng camera)</h2>
+<p>Tải <code>http://&lt;IP&gt;/certs/rootCA.crt</code> trên điện thoại, rồi:</p>
+<ul>
+<li><strong>Android:</strong> Cài đặt → Bảo mật → Cài đặt chứng chỉ → <strong>Chứng chỉ CA</strong> → chọn file vừa tải.</li>
+<li><strong>iPhone (Safari):</strong> mở link → Cho phép → Cài đặt → <em>Đã tải hồ sơ</em> → Cài đặt. Sau đó Cài đặt → Cài đặt chung → Giới thiệu → <strong>Cài đặt tin cậy chứng nhận</strong> → bật <em>QLBH Local CA</em>.</li>
+<li><strong>Windows/Chrome:</strong> mở file <code>.crt</code> → Install Certificate → Local Machine → <em>Trusted Root Certification Authorities</em>.</li>
+</ul>
+<p>Xong mở <code>https://&lt;IP&gt;</code>, bấm <strong>Cho phép</strong> khi trình duyệt xin quyền camera.</p>
+<hr />
+<h2 id="e-cap-nhat-phien-ban-moi">E. Cập nhật phiên bản mới</h2>
+<p>Sao lưu trước (Cài đặt → Sao lưu và khôi phục). Ubuntu, chạy từng lệnh:</p>
+<pre><code class="language-bash">cd /var/www/qlbh
+</code></pre>
+<pre><code class="language-bash">sudo git pull
+</code></pre>
+<pre><code class="language-bash">sudo composer install --no-dev --optimize-autoloader
+</code></pre>
+<pre><code class="language-bash">sudo php artisan migrate --force
+</code></pre>
+<pre><code class="language-bash">sudo php artisan optimize:clear
+</code></pre>
+<pre><code class="language-bash">sudo chown -R www-data:www-data storage bootstrap/cache
+</code></pre>
+<p>Windows: bỏ <code>sudo</code>, dùng thư mục <code>C:\laragon\www\qlbh</code>. Windows: script cũng tạo tác vụ để Laragon tự mở khi đăng nhập Windows; trong Laragon → Preferences → General hãy tick <em>Start All automatically</em>.</p>
+<p>Sau khi cập nhật, trên điện thoại tải lại trang (hoặc xóa dữ liệu trang) để lấy giao diện mới.</p>
+<blockquote>
+<p><code>git pull</code> chỉ lấy được những gì đã được <strong>push</strong> lên GitHub. Giao diện nằm trong <code>public/build</code>, nên sau khi sửa file <code>.vue</code> phải chạy <code>npm run build</code> rồi đưa cả <code>public/build</code> lên GitHub.</p>
+</blockquote>
+<hr />
+<h3 id="build-giao-dien-ngay-tren-server-khong-can-build-o-may-phat-trien">Build giao diện ngay trên server (không cần build ở máy phát triển)</h3>
+<p>Cập nhật bằng <strong>một lệnh</strong>, server tự lấy mã mới, cài thư viện, cập nhật database, <strong>build giao diện</strong> và xóa cache:</p>
+<pre><code class="language-bash">cd /var/www/qlbh
+sudo bash scripts/update.sh
+</code></pre>
+<ul>
+<li>Lần đầu server tự cài Node.js 22. Build mất khoảng 1–5 phút; máy ít RAM (dưới 1,5 GB) script tạo thêm swap 2 GB tạm thời.</li>
+<li>Đã đẩy sẵn <code>public/build</code> lên GitHub thì dùng <code>sudo bash scripts/update.sh --no-build</code> cho nhanh.</li>
+<li>Chọn <strong>một</strong> cách để tránh xung đột: (a) build trên server và để <code>/public/build</code> trong <code>.gitignore</code>, hoặc (b) build ở máy phát triển và đẩy <code>public/build</code> lên GitHub. Script xử lý được cả hai.</li>
+<li>Muốn build lại khi cài: <code>sudo bash scripts/install-ubuntu.sh --rebuild</code>.</li>
+</ul>
+<h2 id="g-mang-ip-tinh-va-truy-cap-tu-internet">G. Mạng: IP tĩnh và truy cập từ internet</h2>
+<h3 id="g1-co-inh-ip-cho-laptop-lam-may-chu">G1. Cố định IP cho laptop làm máy chủ</h3>
+<p>Nếu IP đổi (khi khởi động lại máy hoặc router), các máy khác sẽ không vào được. Cố định IP bằng <strong>một</strong> trong hai cách:</p>
+<ul>
+<li><strong>Cách 1 (khuyến nghị): dùng script.</strong> Chạy lệnh dưới đây, script sẽ <strong>quét mạng</strong> rồi hiện:</li>
+<li><strong>Khoảng IP có thể đặt</strong> (vd <code>192.168.100.1</code> đến <code>192.168.100.254</code>);</li>
+<li><strong>IP KHÔNG THỂ CHỌN</strong>: địa chỉ mạng (<code>.0</code>), broadcast (<code>.255</code>), router, và mọi IP đang có thiết bị khác dùng (kèm địa chỉ MAC);</li>
+<li><strong>IP đang trống</strong> và một <strong>gợi ý</strong> khoảng nên chọn.
+  <code>bash
+  cd /var/www/qlbh
+  sudo bash scripts/set-static-ip.sh</code>
+  Chỉ muốn xem danh sách IP (không đổi gì, không cần <code>sudo</code>): <code>bash scripts/set-static-ip.sh --list</code>.
+  Nhập IP không hợp lệ hoặc đang bị dùng, script báo lý do và hỏi lại. Có thể gõ đủ 4 số hoặc <strong>chỉ số cuối</strong> (vd <code>210</code>).
+  Muốn đặt IP khác ngay trên dòng lệnh (cùng dải mạng, chưa có thiết bị nào dùng; cũng được kiểm tra như trên):
+  <code>bash
+  sudo bash scripts/set-static-ip.sh --ip 192.168.100.124/24 --gateway 192.168.100.1 --dns 8.8.8.8,1.1.1.1</code>
+  Script tự kiểm tra mạng sau khi đổi và <strong>tự quay lại cấu hình cũ nếu mất kết nối</strong>. Muốn quay về tự động nhận IP: <code>sudo bash scripts/set-static-ip.sh --revert</code>.</li>
+<li><strong>Cách 2: trên router</strong> đặt "DHCP reservation" / "Gắn IP theo địa chỉ MAC" cho laptop. Nên làm thêm cả khi đã dùng cách 1, để router không cấp IP đó cho thiết bị khác.</li>
+</ul>
+<p><strong>Ngay khi chạy script cài đặt</strong>, nếu IP chưa cố định thì script hỏi:</p>
+<pre><code>Cố định IP bây giờ? [Y/n]:
+Nhập IP mới cho máy chủ [Enter = giữ 192.168.100.124]:
+Router / gateway [Enter = 192.168.100.1]:
+DNS, cách nhau bằng dấu phẩy [Enter = 192.168.100.1,8.8.8.8,1.1.1.1]:
+Áp dụng cấu hình này? [Y/n]:
+</code></pre>
+<p>Bạn chỉ cần nhập <strong>IP</strong> (ví dụ <code>192.168.100.168</code>, không cần gõ <code>/24</code>); các mục còn lại bấm <strong>Enter</strong> để dùng giá trị hiện tại. Script kiểm tra IP hợp lệ, đổi xong tự kiểm tra mạng và <strong>tự quay lại cấu hình cũ nếu mất kết nối</strong>. Nếu đang điều khiển máy qua SSH, đổi IP sẽ ngắt kết nối: kết nối lại bằng IP mới. Muốn bỏ qua bước này: thêm <code>--no-static-ip</code>. Chạy không hỏi: <code>--static-ip --ip 192.168.100.168/24 --gateway 192.168.100.1</code>.
+<strong>Đổi IP ngay trong phần mềm:</strong> vào <strong>Cài đặt → Mạng &amp; máy chủ</strong> (chạy được trên cả Ubuntu và Windows). Mục này có hai chế độ: <strong>IP tĩnh (cố định)</strong> để tự chọn IP còn trống, hoặc <strong>IP động (DHCP)</strong> để router tự cấp (nên đặt <em>DHCP reservation</em> cho máy chủ trên router để IP không đổi; chọn IP động thì phần mềm không còn nhắc cố định IP). <strong>Khởi động lại / tắt hệ thống</strong> nằm ở <strong>nút chức năng nổi</strong> (biểu tượng lưới ở góc màn hình), không còn trong Cài đặt.
+- <strong>Đổi IP:</strong> trang tự quét mạng, hiện khoảng IP dùng được, các IP <strong>không thể chọn</strong> (địa chỉ mạng, broadcast, router, thiết bị đang dùng) và IP đang trống kèm gợi ý. Nhập IP mới (đủ 4 số hoặc chỉ số cuối), bấm <strong>Đổi IP</strong>: máy chủ đổi nền, tự quay về IP cũ nếu mất mạng. Xong sẽ có thông báo thành công/thất bại và trang tự chuyển sang địa chỉ mới (đăng nhập lại; nếu trình duyệt báo "không bảo mật" chọn Nâng cao → Tiếp tục, hoặc bấm nút "Mở địa chỉ mới").
+- <strong>Khởi động lại / Tắt hệ thống:</strong> bấm nút chức năng nổi, chọn <strong>Khởi động lại hệ thống</strong> hoặc <strong>Tắt hệ thống</strong> (màn hình nhỏ chỉ hiện biểu tượng, màn hình đủ rộng hiện kèm chữ), nhập lại mật khẩu rồi xác nhận. Chỉ người có quyền chỉnh Cài đặt mới thấy. Khởi động lại thì trang tự tải lại khi máy chủ chạy lại; tắt thì phải bấm nút nguồn trên máy chủ để bật.
+- <strong>Cảnh báo mạng</strong> (IP chưa cố định, IP lệch <code>APP_URL</code>) hiện thành thanh cảnh báo; bấm X để ẩn, khi đó nó thu gọn thành một dòng ngắn trong nút chức năng nổi (cùng với cảnh báo ổ đĩa và lịch chạy nền), bấm "Hiện lại" để đưa thanh cảnh báo trở lại.
+- Mục này tự có sau <code>install-ubuntu.sh</code> hoặc <code>update.sh</code> (Ubuntu), hoặc <code>install-windows.ps1</code> (Windows; hoặc chạy riêng <code>scripts\install-windows-helper.ps1</code> bằng "Run as administrator"). Cách làm an toàn: website không có quyền quản trị, chỉ ghi một file yêu cầu nhỏ; một dịch vụ riêng (Ubuntu: <code>qlbh-ip-change</code>, <code>qlbh-reboot</code>, <code>qlbh-poweroff</code>; Windows: tác vụ "QLBH Helper") kiểm tra lại rồi mới thực hiện.
+- Windows: không dùng giao diện, có thể chạy <code>powershell -ExecutionPolicy Bypass -File scripts\windows-network.ps1</code> ("Run as administrator") để quét và đổi IP; <code>-List</code> chỉ xem, <code>-Revert</code> quay lại DHCP. Sau khi đổi IP nếu dùng HTTPS: trong Laragon bấm Stop All rồi Start All để Apache nạp chứng chỉ mới.</p>
+<p><strong>Đổi IP sau khi hệ thống đã chạy:</strong> chạy lại <code>sudo bash scripts/set-static-ip.sh</code> bất cứ lúc nào và nhập IP mới. Sau khi đổi, script <strong>tự cập nhật</strong> <code>APP_URL</code> trong <code>.env</code>, cấu hình camera, <strong>cấp lại chứng chỉ HTTPS</strong> cho IP mới (điện thoại không cần cài lại chứng chỉ gốc), xóa cache Laravel, nạp lại nginx rồi <strong>kiểm tra</strong> card mạng, router, internet, DNS và website tại IP mới (✓/✗). Bản sao các file đã sửa nằm ở <code>/var/backups/qlbh</code>. Nếu đang SSH, phiên bị ngắt khi đổi IP nhưng script vẫn chạy nốt; kết nối lại bằng IP mới và xem kết quả bằng <code>sudo cat /var/log/qlbh-set-static-ip.log</code>. Kiểm tra lại bất cứ lúc nào bằng <code>sudo bash scripts/qlbh-doctor.sh</code> (báo ✗ nếu <code>APP_URL</code>/chứng chỉ không khớp IP máy). Các máy khác phải mở lại bằng địa chỉ mới.</p>
+<h3 id="g2-truy-cap-tu-internet-ngoai-cua-hang">G2. Truy cập từ internet (ngoài cửa hàng)</h3>
+<p>Có 2 cách, <strong>không cần mở cổng trên router</strong> (an toàn hơn mở cổng trực tiếp):</p>
+<p><strong>Cách A. Cloudflare Tunnel</strong> (có tên miền riêng, HTTPS hợp lệ, điện thoại <strong>không cần cài chứng chỉ</strong>):
+1. Có tài khoản Cloudflare (miễn phí) và một tên miền đã thêm vào Cloudflare.
+2. Zero Trust → <strong>Networks → Tunnels → Create a tunnel</strong> → chọn <em>Cloudflared</em> → đặt tên → sao chép <strong>token</strong> (chuỗi dài sau <code>service install</code>).
+3. Trên server chạy (thay <code>&lt;TOKEN&gt;</code>):
+   <code>bash
+   cd /var/www/qlbh
+   sudo bash scripts/install-ubuntu.sh --https --db-user admin --cloudflare-token '&lt;TOKEN&gt;'</code>
+4. Trong tunnel, tab <strong>Public hostname</strong> → thêm: tên miền (ví dụ <code>shop.tenmien.com</code>), <strong>Service = HTTPS</strong>, <strong>URL = <code>localhost:443</code></strong>, mở <em>Additional settings → TLS</em> bật <strong>No TLS Verify</strong>. (Không dùng <code>--https</code> thì chọn HTTP và <code>localhost:80</code>.)
+5. Mở <code>https://shop.tenmien.com</code> từ bất kỳ đâu. Tunnel tự chạy khi bật máy.</p>
+<p><strong>Cách B. Tailscale</strong> (mạng riêng, chỉ thiết bị của bạn vào được, không cần tên miền):</p>
+<pre><code class="language-bash">sudo bash scripts/install-ubuntu.sh --https --db-user admin --tailscale
+</code></pre>
+<p>Mở đường link hiện ra để đăng nhập, rồi cài ứng dụng Tailscale trên điện thoại/máy tính cùng tài khoản, truy cập <code>https://&lt;địa chỉ Tailscale của máy chủ&gt;</code>.</p>
+<blockquote>
+<p><strong>An toàn:</strong> khi để website ra internet, hãy đặt mật khẩu quản trị mạnh, không dùng tên <code>admin</code> với mật khẩu dễ đoán, và nên bật <strong>Cloudflare Access</strong> (đăng nhập bằng email) trước website nếu dùng Cloudflare.</p>
+</blockquote>
+<h2 id="h-kiem-tra-nhanh-khi-co-su-co-sao-luu-tu-ong-mang">H. Kiểm tra nhanh khi có sự cố (sao lưu tự động, mạng…)</h2>
+<pre><code class="language-bash">cd /var/www/qlbh
+sudo bash scripts/qlbh-doctor.sh
+</code></pre>
+<p>Lệnh này kiểm tra và báo ✓ / ✗ cho: IP tĩnh, internet và DNS, truy cập từ xa, các dịch vụ (đang chạy và tự chạy khi bật máy), <strong>lịch chạy nền (cron)</strong>, <strong>sao lưu tự động</strong> (đang bật không, lần gần nhất, lỗi gần nhất, file mới nhất), ổ đĩa.</p>
+<p><strong>Sao lưu tự động không chạy thì kiểm tra theo thứ tự:</strong>
+1. Công tắc <strong>Sao lưu tự động</strong> trong <em>Cài đặt → Sao lưu</em> phải <strong>BẬT</strong> (cài mới đã bật sẵn).
+2. <strong>Lịch chạy nền (cron) phải đang chạy</strong>: nếu không, website hiện thanh đỏ "Lịch chạy nền chưa hoạt động". Chạy <code>sudo bash scripts/install-ubuntu-scheduler.sh</code> (cũng tự chạy khi cài mới và khi <code>update.sh</code>; lỗi cron nếu có ghi ở <code>storage/logs/scheduler-error.log</code>). Trên Windows: PowerShell "Run as administrator" rồi <code>.\scripts\install-windows-scheduler.ps1</code> (tự chạy trong <code>install-windows.ps1</code>).
+3. Máy phải <strong>đang bật</strong> vào giờ sao lưu (mặc định 02:00). Máy tắt/ngủ vào giờ đó thì bản sao lưu được tạo ở lần chạy kế tiếp sau giờ hẹn trong ngày.
+4. Thư mục <code>storage</code> phải thuộc <code>www-data</code>: <code>sudo chown -R www-data:www-data /var/www/qlbh/storage</code>.
+5. Xem lỗi gần nhất ở trang <em>Sao lưu</em> hoặc trong <code>storage/logs/laravel.log</code>.</p>
+<hr />
+<h2 id="f-loi-thuong-gap">F. Lỗi thường gặp</h2>
+<table>
+<thead>
+<tr>
+<th>Hiện tượng</th>
+<th>Cách xử lý</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Access denied for user 'root'@'localhost'</strong></td>
+<td>Không dùng <code>root</code> trên Ubuntu. Chạy lại script với <code>--db-user</code> và <code>--db-pass</code> (bước A2) hoặc tạo user theo bước A3.</td>
+</tr>
+<tr>
+<td><strong>Connection refused</strong></td>
+<td>MySQL chưa chạy hoặc sai cổng. Ubuntu: <code>sudo systemctl start mysql</code> (hoặc <code>mariadb</code>). Laragon: Start All, nhập đúng cổng.</td>
+</tr>
+<tr>
+<td>"Database đã có bảng"</td>
+<td>Dùng database trống hoặc đặt tên khác.</td>
+</tr>
+<tr>
+<td>Thiếu <code>pdo_mysql</code></td>
+<td>Ubuntu: <code>sudo apt install php8.4-mysql &amp;&amp; sudo systemctl restart php8.4-fpm</code>. Windows: bật <code>extension=pdo_mysql</code> trong <code>php.ini</code>.</td>
+</tr>
+<tr>
+<td>500 khi mở <code>/setup</code></td>
+<td><code>sudo chown -R www-data:www-data storage bootstrap/cache .env</code>; xem <code>storage/logs/laravel.log</code>.</td>
+</tr>
+<tr>
+<td>500 sau khi bấm Khởi tạo</td>
+<td>Tải lại trang; vào được trang đăng nhập là cài đã xong. Gửi vài dòng cuối <code>laravel.log</code> cho hỗ trợ.</td>
+</tr>
+<tr>
+<td>502 Bad Gateway</td>
+<td><code>sudo systemctl status php8.4-fpm</code> (PHP-FPM chưa chạy).</td>
+</tr>
+<tr>
+<td>404 ở mọi trang ngoài <code>/</code></td>
+<td>nginx phải trỏ về <code>public/setup.php</code> (Apache: bật <code>mod_rewrite</code>).</td>
+</tr>
+<tr>
+<td>419 Page Expired</td>
+<td>Chỉ dùng một địa chỉ (IP <strong>hoặc</strong> tên miền), xóa cookie.</td>
+</tr>
+<tr>
+<td><code>git clone</code>: "destination path already exists"</td>
+<td>Thư mục đã có nội dung. Đã clone rồi thì dùng <code>git pull</code> (mục E). Muốn clone lại: <code>sudo rm -rf /var/www/qlbh</code>.</td>
+</tr>
+<tr>
+<td><code>git clone</code>: "Authentication failed"</td>
+<td>Kho riêng tư, dùng token (bước A1).</td>
+</tr>
+<tr>
+<td>Sao lưu tự động không chạy</td>
+<td>Chạy <code>sudo bash scripts/qlbh-doctor.sh</code> và xem mục H.</td>
+</tr>
+<tr>
+<td>IP máy chủ bị đổi, không vào được</td>
+<td>Cố định IP: mục G1.</td>
+</tr>
+<tr>
+<td>Camera không mở</td>
+<td>Dùng <code>https://</code>, đã cài chứng chỉ (mục D), cho phép quyền camera. Camera cửa/RTSP: xem mục I.</td>
+</tr>
+<tr>
+<td>Điện thoại hiện trang offline</td>
+<td>Chờ máy chủ chạy xong rồi tải lại; nếu vẫn lỗi, xóa dữ liệu trang web.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="camera-i">I. Camera: nhận diện khuôn mặt và đếm lượt khách</h2>
+
+<h3 id="camera-i-chay">I1. Dịch vụ tự chạy / tự dừng như thế nào</h3>
+<p>Script cài đặt đã cài sẵn nền tảng camera (Windows: Python + model AI + MediaMTX + FFmpeg; Ubuntu: Docker + image + model AI). Dịch vụ <strong>chạy theo Cài đặt</strong>, không cần gõ lệnh:</p>
+<table>
+<thead><tr><th>Ở đâu trong phần mềm</th><th>Làm gì</th><th>Kết quả</th></tr></thead>
+<tbody>
+<tr><td><strong>Cài đặt → Camera &amp; nhận diện</strong></td><td>Công tắc tổng <em>Nhận diện khuôn mặt và camera</em> (chỉ có ở đây, trang Khách hàng không còn công tắc)</td><td>Bật: hiện và chỉnh được mọi mục bên dưới; bấm <strong>Lưu</strong> thì dịch vụ tự chạy (có camera cửa). Tắt: dịch vụ tự dừng, không tự chạy lại khi bật máy.</td></tr>
+<tr><td>(cùng mục)</td><td>Danh sách camera: mỗi camera một <strong>tab</strong>, nút <strong>+</strong> cạnh tab để thêm camera. Chọn hãng, nhập IP, kênh, tài khoản, mật khẩu: <strong>đường dẫn RTSP tự tạo</strong>, không hiện ô nhập. Chỉ khi chọn hãng <em>Khác / tự nhập URL</em> mới hiện ô nhập link RTSP tùy chọn</td><td>Lưu xong dịch vụ tự nạp lại cấu hình mới.</td></tr>
+<tr><td>(cùng mục)</td><td><em>Ghi nhận lượt khách</em> (công tắc riêng)</td><td>Đếm khách ra vào; bật/tắt độc lập với POS.</td></tr>
+<tr><td>(cùng mục)</td><td><em>Nhận diện tại POS</em> (công tắc riêng)</td><td>Nhận ra khách quen khi bán hàng; bật/tắt độc lập với ghi nhận lượt khách.</td></tr>
+<tr><td>Nút chức năng nổi (biểu tượng lưới)</td><td><em>Khởi động lại hệ thống</em> / <em>Tắt hệ thống</em></td><td>Nhập mật khẩu để xác nhận (không còn trong Cài đặt).</td></tr>
+</tbody></table>
+
+<p><strong>Màu tên tab camera</strong> (cập nhật 4 giây một lần):</p>
+<table>
+<thead><tr><th>Màu</th><th>Ý nghĩa</th><th>Cách xử lý</th></tr></thead>
+<tbody>
+<tr><td><span style="color:#047857;font-weight:700">● Xanh</span></td><td>Đang nhận hình từ camera, AI đang chạy.</td><td>Bình thường.</td></tr>
+<tr><td><span style="color:#d97706;font-weight:700">● Vàng</span></td><td>Dịch vụ chạy nhưng chưa có hình (đang kiểm tra hoặc camera chưa phản hồi). Rê chuột vào tab để xem thông báo.</td><td>Đợi 10-30 giây; nếu vẫn vàng xem mục I3-c (RTSP, mật khẩu, H.264).</td></tr>
+<tr><td><span style="color:#dc2626;font-weight:700">● Đỏ</span></td><td>Dịch vụ camera chưa chạy.</td><td>Bấm Lưu để tự khởi chạy; nếu vẫn đỏ xem mục I3-b và I3-e.</td></tr>
+<tr><td><span style="color:#64748b;font-weight:700">● Xám</span></td><td>Camera đang tắt, hoặc mới thêm chưa Lưu / chưa nhập RTSP.</td><td>Bật camera, nhập RTSP chính và luồng phụ rồi bấm Lưu.</td></tr>
+</tbody></table>
+<p><strong>Lệnh cài / sửa nền tảng camera</strong> (chạy từ thư mục dự án):</p>
+<ul>
+<li>Windows: <code>powershell -ExecutionPolicy Bypass -File .\deploy\camera-platform\install-windows.ps1</code></li>
+<li>Ubuntu: <code>sudo bash scripts/install-camera-helper.sh</code></li>
+<li>Đồng bộ theo Cài đặt bằng tay: <code>php artisan camera-platform:sync</code> (<code>--status</code> để xem, <code>--stop</code> để dừng).</li>
+</ul>
+
+<h3 id="camera-i-test">I2. Các link và lệnh để tự kiểm tra</h3>
+<div class="hostbox">
+  <label for="host">Địa chỉ máy chủ để mở link:</label>
+  <input id="host" type="text" value="127.0.0.1" spellcheck="false" autocomplete="off">
+  <button type="button" id="host-apply">Cập nhật link</button>
+  <span class="muted">Mở trang này <strong>trên máy chủ</strong> thì giữ <code>127.0.0.1</code>. Mở từ máy khác thì nhập IP máy chủ (ví dụ <code>192.168.100.201</code>) cho các link ghi “mở được từ máy khác”.</span>
+</div>
+
+<table class="testlinks">
+<thead><tr><th>Kiểm tra gì</th><th>Link</th><th>Kết quả đúng</th><th>Nếu sai</th></tr></thead>
+<tbody>
+<tr>
+  <td>Dịch vụ AI camera đang chạy<br><span class="muted">chỉ máy chủ</span></td>
+  <td><a data-t="http://{h}:9070/healthz" target="_blank" rel="noopener">:9070/healthz</a></td>
+  <td>Hiện JSON; <code>"ok": true</code> và mỗi camera <code>"running": true</code>, <code>"inference_ready": true</code>.</td>
+  <td>Không mở được: dịch vụ chưa chạy (I3-a). Trả 503 “service is starting”: đợi 10-30 giây. <code>"ok": false</code>: xem camera nào <code>running: false</code> (I3-c).</td>
+</tr>
+<tr>
+  <td>Trạng thái từng camera<br><span class="muted">chỉ máy chủ</span></td>
+  <td><a data-t="http://{h}:9070/metrics" target="_blank" rel="noopener">:9070/metrics</a></td>
+  <td>Danh sách camera kèm số khung hình, thời điểm khung cuối.</td>
+  <td>Danh sách trống: chưa có camera nào được bật trong Cài đặt hoặc chưa bấm Lưu.</td>
+</tr>
+<tr>
+  <td>MediaMTX có đủ nguồn camera<br><span class="muted">chỉ máy chủ</span></td>
+  <td><a data-t="http://{h}:9997/v3/paths/list" target="_blank" rel="noopener">:9997/v3/paths/list</a></td>
+  <td>Mỗi camera có 2 mục: <code>door-1</code> và <code>door-1-view</code> (tên theo id camera), <code>"ready": true</code>.</td>
+  <td>Thiếu mục: <code>mediamtx.yml</code> chưa tạo lại (I3-b). <code>ready: false</code>: MediaMTX chưa kéo được RTSP từ camera (I3-c).</td>
+</tr>
+<tr>
+  <td>Xem thử video qua WebRTC<br><span class="muted">mở được từ máy khác</span></td>
+  <td><a data-t="https://{h}:8889/door-1-view/" target="_blank" rel="noopener">https://…:8889/door-1-view/</a></td>
+  <td>Trang xem của MediaMTX, hiện hình camera. Đổi <code>door-1-view</code> thành <code>camera-2-view</code>… cho camera khác.</td>
+  <td>404: path chưa có (I3-b). Báo chứng chỉ: bấm Nâng cao → Tiếp tục, hoặc cài chứng chỉ (mục D). Đen hình: camera đang H.265, đổi sang H.264.</td>
+</tr>
+<tr>
+  <td>Trang cài đặt camera<br><span class="muted">cần đăng nhập</span></td>
+  <td><a data-t="https://{h}/settings?section=camera" target="_blank" rel="noopener">/settings?section=camera</a></td>
+  <td>Mở thẳng mục <em>Camera &amp; nhận diện</em>.</td>
+  <td>Dùng <code>http://</code> nếu chưa bật HTTPS.</td>
+</tr>
+<tr>
+  <td>Trạng thái camera cửa trong phần mềm<br><span class="muted">cần đăng nhập</span></td>
+  <td><a data-t="https://{h}/settings/door-camera/status" target="_blank" rel="noopener">/settings/door-camera/status</a></td>
+  <td>JSON cho biết worker có chạy, từng camera có lấy được ảnh không.</td>
+  <td>Đọc dòng <code>message</code>/lỗi của từng camera, đối chiếu mục I3.</td>
+</tr>
+<tr>
+  <td>Màn hình bán hàng (POS)<br><span class="muted">cần đăng nhập</span></td>
+  <td><a data-t="https://{h}/pos" target="_blank" rel="noopener">/pos</a></td>
+  <td>Khung camera hiện khi bật <em>Nhận diện tại POS</em>.</td>
+  <td>Không hiện: kiểm tra công tắc tổng và công tắc POS ở Cài đặt → Camera &amp; nhận diện.</td>
+</tr>
+<tr>
+  <td>Tải chứng chỉ cho điện thoại</td>
+  <td><a data-t="http://{h}/certs/rootCA.crt" target="_blank" rel="noopener">/certs/rootCA.crt</a></td>
+  <td>Tải được file <code>rootCA.crt</code> (mục D).</td>
+  <td>404: chưa bật HTTPS (<code>--https</code> / <code>windows-https.ps1</code>).</td>
+</tr>
+</tbody></table>
+
+<p><strong>Kiểm tra bằng lệnh</strong> (bấm vào lệnh để sao chép):</p>
+<h4>Windows (PowerShell)</h4>
+<pre><code>Invoke-RestMethod http://127.0.0.1:9070/healthz
+(Invoke-RestMethod http://127.0.0.1:9997/v3/paths/list).items | Select-Object name, ready
+Get-ScheduledTask 'QLBH Camera Intelligence' | Select-Object TaskName, State
+Test-NetConnection 192.168.100.xxx -Port 554
+Select-String -Path .\deploy\camera-platform\mediamtx.yml -Pattern '^  \S+:$'
+powershell -ExecutionPolicy Bypass -File .\deploy\camera-platform\control-windows.ps1 -Action Status
+php artisan camera-platform:sync --status</code></pre>
+<h4>Ubuntu</h4>
+<pre><code>curl -s http://127.0.0.1:9070/healthz
+curl -s http://127.0.0.1:9997/v3/paths/list
+sudo /usr/local/sbin/qlbh-camera-platform status
+sudo docker ps --filter label=com.docker.compose.project=qlbh-camera
+sudo docker logs --tail 50 qlbh-camera-intelligence-1
+sudo docker logs --tail 50 qlbh-camera-mediamtx-1
+nc -vz 192.168.100.xxx 554
+sudo -u www-data php artisan camera-platform:sync --status</code></pre>
+<h4>Thử luồng RTSP của camera (máy bất kỳ có VLC hoặc ffmpeg)</h4>
+<pre><code>ffprobe -rtsp_transport tcp "rtsp://TAIKHOAN:MATKHAU@192.168.100.xxx:554/cam/realmonitor?channel=1&amp;subtype=1"
+ffplay  -rtsp_transport tcp "rtsp://127.0.0.1:8554/door-1-view"</code></pre>
+<p class="muted">Dòng đầu thử thẳng camera (đường dẫn RTSP theo hãng, lấy trong Cài đặt → Camera &amp; nhận diện → Đường dẫn RTSP). Dòng sau thử luồng đã qua MediaMTX, chạy trên máy chủ. Mật khẩu có ký tự đặc biệt (<code>@ # : / ?</code>) phải mã hóa dạng URL, ví dụ <code>@</code> thành <code>%40</code>.</p>
+
+<h3 id="camera-i-loi">I3. Khắc phục sự cố</h3>
+
+<h4>a) Chạy <code>install-windows.ps1</code> báo “không tìm thấy file”</h4>
+<p>Thư mục dự án thiếu file. Chép đè bản mã nguồn mới vào <code>C:\laragon\www\QLBH</code> (giữ nguyên <code>.env</code>, <code>storage\</code>, <code>camera-intelligence\config.yaml</code>), rồi kiểm tra:</p>
+<pre><code>Test-Path .\deploy\camera-platform\install-windows.ps1
+Test-Path .\camera-intelligence\run-windows.ps1</code></pre>
+<p>Cả hai phải trả <code>True</code>. Chạy: <code>powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\camera-platform\install-windows.ps1</code>.</p>
+
+<h4>b) Dịch vụ không chạy, hoặc camera báo “MediaMTX trả về 404”</h4>
+<ol>
+<li>Mở <code>:9997/v3/paths/list</code> (bảng trên). Không thấy path của camera đó thì cấu hình chưa được tạo lại: vào <strong>Cài đặt → Camera &amp; nhận diện</strong>, kiểm tra công tắc tổng đang <strong>bật</strong>, camera đã nhập RTSP đầy đủ, bấm <strong>Lưu</strong>.</li>
+<li>Vẫn thiếu: chạy <code>php artisan camera-platform:sync</code> và đọc thông báo lỗi; hoặc chạy lại <code>install-windows.ps1</code> (Windows) / <code>sudo bash scripts/install-camera-helper.sh</code> (Ubuntu).</li>
+<li>Công tắc tổng đang <strong>tắt</strong> thì dịch vụ <em>cố ý</em> dừng: bật lại ở Cài đặt hoặc trang Khách hàng.</li>
+</ol>
+
+<h4>c) Có path nhưng <code>ready: false</code> (MediaMTX không kéo được RTSP)</h4>
+<ol>
+<li><strong>Đường dẫn RTSP:</strong> với hãng có sẵn (Hikvision, Dahua, Imou, EZVIZ, Reolink, Uniview, VIGI) đường dẫn tự tạo theo IP và kênh; camera lạ thì chọn hãng <em>Khác / tự nhập URL</em> và dán link RTSP vào ô hiện ra.</li>
+<li><strong>Mạng:</strong> <code>Test-NetConnection IP -Port 554</code> (Windows) hoặc <code>nc -vz IP 554</code> (Ubuntu). Thất bại thì IP camera đã đổi hoặc camera mất mạng; đặt IP tĩnh cho camera.</li>
+<li><strong>Tài khoản/mật khẩu:</strong> thử <code>ffprobe</code> ở trên. Lỗi 401 là sai mật khẩu; nhớ mã hóa ký tự đặc biệt.</li>
+<li><strong>Mã hóa hình:</strong> luồng phải là <strong>H.264</strong> (cả luồng chính và luồng phụ). Camera đang H.265 thì đổi trong trang web của camera.</li>
+<li><strong>Giới hạn kết nối:</strong> Dahua/Imou chỉ cho một số kết nối RTSP cùng lúc. Đóng ứng dụng khác đang xem camera đó rồi thử lại.</li>
+<li><strong>Xem log MediaMTX (Windows):</strong>
+<pre><code>Get-Process mediamtx -ErrorAction SilentlyContinue | Stop-Process -Force
+.\deploy\camera-platform\runtime\mediamtx.exe .\deploy\camera-platform\mediamtx.yml</code></pre>
+Dòng lỗi của path camera cho biết nguyên nhân (<code>unauthorized</code>, <code>timeout</code>, <code>codec not supported</code>…). Xong nhấn Ctrl+C và chạy lại <code>install-windows.ps1</code>. Khi gửi log cho hỗ trợ, nhớ che mật khẩu trong URL RTSP.</li>
+</ol>
+
+<h4>d) Windows: <code>No module named pip.__main__</code> hoặc <code>cannot import name 'BaseModel' from 'pydantic'</code></h4>
+<p>Môi trường Python <code>camera-intelligence\.venv</code> bị hỏng (cài dở, hoặc antivirus xóa mất file). Bản <code>install-windows.ps1</code> mới tự phát hiện và tạo lại. Nếu vẫn cần làm tay:</p>
+<pre><code>cd C:\laragon\www\QLBH
+powershell -ExecutionPolicy Bypass -File .\deploy\camera-platform\control-windows.ps1 -Action Stop
+Remove-Item -Recurse -Force .\camera-intelligence\.venv
+Test-Path .\camera-intelligence\.venv
+powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\camera-platform\install-windows.ps1</code></pre>
+<p><code>Test-Path</code> phải trả <code>False</code> trước khi chạy lại. Lần cài này cần Internet (OpenVINO khá nặng, vài phút). Nếu lỗi lặp lại, thêm thư mục <code>camera-intelligence\.venv</code> vào danh sách loại trừ của antivirus.</p>
+
+<h4>e) Bật nhận diện rồi nhưng dịch vụ không chạy</h4>
+<table>
+<thead><tr><th>Kiểm tra</th><th>Cách xử lý</th></tr></thead>
+<tbody>
+<tr><td>Đã có camera cửa chưa?</td><td>Dịch vụ chỉ chạy khi <strong>công tắc tổng bật</strong>, <strong>Camera cửa chạy nền bật</strong> và có ít nhất một camera nhập đủ RTSP (luồng chính + luồng phụ).</td></tr>
+<tr><td>Đã cài nền tảng chưa?</td><td>Phần mềm báo “Camera Platform chưa được cài”: chạy lệnh cài ở mục I1.</td></tr>
+<tr><td>Windows: tác vụ nền</td><td><code>Get-ScheduledTask 'QLBH Camera Intelligence'</code>. Trạng thái <em>Disabled</em> là đang tắt nhận diện; bật nhận diện + Lưu sẽ tự bật lại tác vụ.</td></tr>
+<tr><td>Ubuntu: Docker</td><td><code>sudo /usr/local/sbin/qlbh-camera-platform status</code> phải ra <code>running</code>. Lỗi quyền: chạy lại <code>sudo bash scripts/install-camera-helper.sh</code> để cài lại quyền cho website.</td></tr>
+<tr><td>Ép khởi chạy/dừng bằng tay</td><td><code>php artisan camera-platform:sync</code> (chạy theo Cài đặt) hoặc <code>php artisan camera-platform:sync --stop</code>.</td></tr>
+</tbody></table>
+
+<h4>f) Đổi sang IP động (DHCP) hoặc đổi IP không được</h4>
+<ul>
+<li>Cần cập nhật bản trợ giúp mạng trên máy chủ một lần để có chế độ IP động: Ubuntu chạy <code>sudo bash scripts/update.sh</code> (hoặc <code>sudo bash scripts/install-network-helper.sh</code>); Windows mở PowerShell Administrator chạy <code>powershell -ExecutionPolicy Bypass -File scripts\install-windows-helper.ps1</code>.</li>
+<li>Sau khi chuyển sang IP động, IP mới do router cấp: phần mềm tự chuyển sang địa chỉ mới nếu vào được; nếu không, xem IP mới trong trang quản trị router (danh sách thiết bị) hoặc trên màn hình máy chủ.</li>
+<li>Xem kết quả lần đổi gần nhất ở Cài đặt → Mạng &amp; máy chủ. Log Ubuntu: <code>sudo tail -n 50 /var/log/qlbh-set-static-ip.log</code>.</li>
+</ul>
+
+<h4>g) Camera điện thoại / POS không mở</h4>
+<ul>
+<li>Phải dùng <code>https://</code> và đã cài chứng chỉ (mục D); bấm <strong>Cho phép</strong> khi trình duyệt xin quyền camera.</li>
+<li>Khung camera POS chỉ hiện khi công tắc tổng và <em>Nhận diện tại POS</em> đều bật. Chỉ bật <em>Ghi nhận lượt khách</em> thì camera vẫn chạy nền để đếm nhưng POS không gợi ý khách.</li>
+<li>Camera cửa chạy nền có hình ở <code>https://IP:8889/door-1-view/</code> mà POS vẫn đen: tải lại trang POS (Ctrl+F5) để lấy giao diện mới sau khi cập nhật.</li>
+</ul>
+
+<footer>Mục I có các link kiểm tra bấm được: nhập địa chỉ máy chủ ở khung “Địa chỉ máy chủ để mở link” rồi bấm <em>Cập nhật link</em>.</footer>
+</main>
+</div>
+<script>
+(function(){
+  // Mục lục tự dựng từ các tiêu đề h2/h3
+  var toc=document.getElementById('toc');
+  document.querySelectorAll('main h2, main h3').forEach(function(h){
+    if(h.tagName==='H3'&&!/^camera-i/.test(h.id)){return}
+    if(!h.id){h.id=h.textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||('s'+Math.random().toString(36).slice(2,7))}
+    var a=document.createElement('a');a.href='#'+h.id;a.textContent=h.textContent;if(h.tagName==='H3')a.className='sub';toc.appendChild(a);
+  });
+  // Nút sao chép cho mọi khối lệnh
+  document.querySelectorAll('pre').forEach(function(pre){
+    var b=document.createElement('button');b.type='button';b.className='copy';b.textContent='Sao chép';
+    b.addEventListener('click',function(){
+      var text=pre.querySelector('code').innerText;
+      var done=function(){b.textContent='Đã chép';setTimeout(function(){b.textContent='Sao chép'},1500)};
+      if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(text).then(done)}
+      else{var t=document.createElement('textarea');t.value=text;document.body.appendChild(t);t.select();try{document.execCommand('copy');done()}catch(e){}t.remove()}
+    });
+    pre.appendChild(b);
+  });
+  // Link kiểm tra: thay {h} bằng địa chỉ máy chủ người dùng nhập
+  var input=document.getElementById('host');
+  function apply(){
+    var h=(input.value||'127.0.0.1').trim().replace(/^https?:\/\//,'').replace(/\/.*$/,'');
+    document.querySelectorAll('a[data-t]').forEach(function(a){a.href=a.getAttribute('data-t').replace('{h}',h)});
+    try{localStorage.setItem('qlbh-guide-host',h)}catch(e){}
+  }
+  try{var saved=localStorage.getItem('qlbh-guide-host');if(saved)input.value=saved}catch(e){}
+  // Mở trang này từ địa chỉ máy chủ (http/https) thì dùng luôn địa chỉ đó làm mặc định.
+  try{if(/^https?:$/.test(location.protocol)&&location.hostname&&!localStorage.getItem('qlbh-guide-host')){input.value=location.hostname}}catch(e){}
+  document.getElementById('host-apply').addEventListener('click',apply);
+  input.addEventListener('keydown',function(e){if(e.key==='Enter')apply()});
+  apply();
+})();
+</script>
+</body>
+</html>

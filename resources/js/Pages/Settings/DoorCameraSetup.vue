@@ -15,7 +15,7 @@ onMounted(() => { pollTimer = window.setInterval(refreshStatus, 4000) })
 onBeforeUnmount(() => { clearInterval(pollTimer); clearTimeout(copiedTimer) })
 const isLinux = computed(() => status.value.server_os !== 'Windows')
 const installCommand = computed(() => isLinux.value
-    ? 'cd deploy/camera-platform && sudo docker compose up -d --build'
+    ? 'sudo bash scripts/install-camera-helper.sh'
     : '.\\deploy\\camera-platform\\install-windows.ps1')
 const copyText = async text => {
     try { await navigator.clipboard.writeText(text) } catch { const area = document.createElement('textarea'); area.value = text; document.body.appendChild(area); area.select(); document.execCommand('copy'); area.remove() }

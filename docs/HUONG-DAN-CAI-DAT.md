@@ -282,3 +282,14 @@ Lệnh này kiểm tra và báo ✓ / ✗ cho: IP tĩnh, internet và DNS, truy 
 | IP máy chủ bị đổi, không vào được | Cố định IP: mục G1. |
 | Camera không mở | Dùng `https://`, đã cài chứng chỉ (mục D), cho phép quyền camera. |
 | Điện thoại hiện trang offline | Chờ máy chủ chạy xong rồi tải lại; nếu vẫn lỗi, xóa dữ liệu trang web. |
+
+## Camera: đếm lượt khách + nhận diện khuôn mặt tự chạy / tự dừng
+
+Script cài đặt ban đầu đã cài sẵn nền tảng camera (Python + model AI + MediaMTX + FFmpeg trên Windows; Docker + image trên Ubuntu). Dịch vụ **chạy theo Cài đặt**:
+
+- Trang **Khách hàng**: công tắc **Nhận diện khuôn mặt** (bật = dịch vụ camera tự chạy khi đã có camera cửa; tắt = dịch vụ tự dừng và không tự chạy lại khi bật máy).
+- **Cài đặt → Camera & nhận diện**: danh sách camera RTSP, ghi nhận lượt khách, camera cửa chạy nền, lưu trữ/tự học. Bấm **Lưu** → dịch vụ tự khởi chạy hoặc nạp lại cấu hình mới.
+- **Cài đặt → Kho & bán hàng → Bán hàng tại quầy (POS)**: bật/tắt nhận diện khách tại POS và hộp thông tin khi nhận ra khách.
+- **Tắt / khởi động lại máy chủ**: không còn trong Cài đặt; bấm nút chức năng nổi (biểu tượng lưới) rồi chọn biểu tượng khởi động lại hoặc tắt máy (cần mật khẩu).
+- Windows: `powershell -ExecutionPolicy Bypass -File deploy\camera-platform\install-windows.ps1` (cài lại / sửa lỗi). Ubuntu: `sudo bash scripts/install-camera-helper.sh`.
+- Kiểm tra / ép đồng bộ bằng dòng lệnh: `php artisan camera-platform:sync` (`--status` để xem, `--stop` để dừng).

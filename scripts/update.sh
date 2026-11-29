@@ -51,6 +51,11 @@ if [[ $DO_BUILD -eq 1 && -f package.json ]]; then
     npm run build
 fi
 
+if [[ -f "$APP_DIR/scripts/install-camera-helper.sh" && -d "$APP_DIR/camera-intelligence" ]] && command -v docker >/dev/null 2>&1; then
+    log "Cập nhật nền tảng camera (image + trợ giúp bật/tắt theo Cài đặt)"
+    WEB_USER="$WEB_USER" PHP_BIN="$PHP_BIN" bash "$APP_DIR/scripts/install-camera-helper.sh" || echo "Chưa cập nhật được nền tảng camera (xem lỗi ở trên)." >&2
+fi
+
 log "Cập nhật trợ giúp đổi IP cho trang Cài đặt"
 bash "$APP_DIR/scripts/install-network-helper.sh" || echo "Chưa cài được trợ giúp đổi IP (xem lỗi ở trên)." >&2
 

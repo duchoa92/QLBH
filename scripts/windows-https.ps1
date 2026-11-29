@@ -4,7 +4,7 @@
     Chạy bằng PowerShell "Run as administrator":  powershell -ExecutionPolicy Bypass -File scripts\windows-https.ps1
 
     Sau khi chạy: Laragon > Menu > Apache > SSL > Enabled, rồi Stop All / Start All.
-    Điện thoại tải chứng chỉ gốc ở  http://<IP>/certs/rootCA.crt  và cài đặt (xem docs\HUONG-DAN-CAI-DAT.md).
+    Điện thoại tải chứng chỉ gốc ở  http://<IP>/certs/rootCA.crt  và cài đặt (xem docs\HUONG-DAN-CAI-DAT.html).
 
 .NOTES
     Cần openssl.exe (Laragon có sẵn trong bin\apache hoặc bin\git). Chưa kiểm thử trên mọi phiên bản Laragon:

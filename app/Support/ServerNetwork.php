@@ -101,9 +101,13 @@ class ServerNetwork
     }
 
     /** Ghi yêu cầu đổi IP và đánh thức dịch vụ nền. Trả về true nếu đã gửi được yêu cầu. */
-    public static function request(string $ip, ?string $gateway, ?string $dns): bool
+    public static function request(?string $ip, ?string $gateway, ?string $dns, string $mode = 'static'): bool
     {
-        $lines = ['ip='.$ip];
+        if ($mode === 'dhcp') {
+            // IP động: không cần IP/gateway/DNS, router tự cấp.
+            return self::drop('ip-change.req', "mode=dhcp\n", 'qlbh-ip-change.service');
+        }
+        $lines = ['ip='.(string) $ip];
         if ($gateway) {
             $lines[] = 'gateway='.$gateway;
         }
@@ -172,6 +176,11 @@ class ServerNetwork
                 return null;
             }
             if (! ($data['is_static'] ?? true)) {
+                // Người dùng đã chủ động chọn IP động (Cài đặt → Mạng & máy chủ): không nhắc cố định nữa.
+                if ((string) setting('server_ip_mode', '') === 'dhcp') {
+                    return null;
+                }
+
                 return ['level' => 'warning', 'title' => 'IP máy chủ chưa cố định', 'message' => 'Đang nhận IP tự động ('.$data['current_ip'].'), có thể đổi khi khởi động lại router. Vào Cài đặt → Mạng & máy chủ để cố định.'];
             }
             $host = (string) ($data['app_url_host'] ?? '');

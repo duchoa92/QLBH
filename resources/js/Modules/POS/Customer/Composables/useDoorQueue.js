@@ -21,7 +21,7 @@ const readEnabled = (key) => { try { return localStorage.getItem(key) !== '0' } 
 
 export const useDoorQueue = ({ paused = () => false, onConfirm = () => {}, currentCustomerId = () => null, storageKey = DEFAULT_KEY } = {}) => {
     const page = usePage()
-    const featureOn = computed(() => !!page.props.settings?.face_recognition_enabled && !!page.props.settings?.face_door_camera_enabled)
+    const featureOn = computed(() => !!page.props.settings?.face_recognition_enabled && page.props.settings?.face_pos_enabled !== false && !!page.props.settings?.face_door_camera_enabled)
     const enabled = ref(readEnabled(storageKey))
     const active = computed(() => featureOn.value && enabled.value)
 

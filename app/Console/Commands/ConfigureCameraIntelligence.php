@@ -137,7 +137,7 @@ class ConfigureCameraIntelligence extends Command
         }
         file_put_contents($path, $yaml, LOCK_EX);
         $this->info('Đã cập nhật camera-intelligence/config.yaml cho '.$cameras->count().' camera. RTSP và khóa không được in ra màn hình.');
-        $this->line('Chạy deploy/camera-platform/install-windows.ps1 trên Windows, hoặc docker compose up -d --build trên Ubuntu.');
+        $this->line('Dịch vụ tự chạy/dừng theo Cài đặt (php artisan camera-platform:sync). Chưa cài nền tảng: deploy/camera-platform/install-windows.ps1 (Windows) hoặc sudo bash scripts/install-camera-helper.sh (Ubuntu).');
 
         return self::SUCCESS;
     }

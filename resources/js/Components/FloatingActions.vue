@@ -1,12 +1,13 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { usePage } from '@inertiajs/vue3'
-import { AlertTriangle, LayoutGrid, Search, X } from 'lucide-vue-next'
+import { AlertTriangle, LayoutGrid, Power, RotateCw, Search, X } from 'lucide-vue-next'
 import { Link } from '@inertiajs/vue3'
 import { diskAlertCollapsedLevel, setDiskAlertCollapsed } from '@/Stores/diskAlert'
 import { collapsedAlerts, expandAlert } from '@/Stores/systemAlerts'
 import { floatingActionsCount, floatingActionsTarget } from '@/Stores/floatingActions'
 import { openGlobalSearchDialog } from '@/Stores/globalSearch'
+import ServerPowerDialog from '@/Components/ServerPowerDialog.vue'
 
 /*
  * Nút nổi duy nhất của layout: bấm để mở bảng các nút chức năng của trang hiện tại
@@ -150,6 +151,11 @@ const hasAlert = computed(() => alerts.value.length > 0)
 const diskDanger = computed(() => alerts.value.some(item => item.level === 'danger'))
 const openSearch = () => { open.value = false; openGlobalSearchDialog() }
 
+// Khởi động lại / tắt máy chủ: biểu tượng gọn trong bảng chức năng, chỉ hiện cho người có quyền chỉnh Cài đặt.
+const canPower = computed(() => page.props.auth?.permissions?.includes('settings.edit') ?? false)
+const powerAction = ref(null) // restart | shutdown
+const askPower = (action) => { open.value = false; powerAction.value = action }
+
 const openUp = computed(() => pos.y + SIZE / 2 > safeH() / 2)
 const alignRight = computed(() => pos.x + SIZE / 2 > safeW() / 2)
 const panelClass = computed(() => [
@@ -192,6 +198,10 @@ const panelClass = computed(() => [
                     <Search class="h-3.5 w-3.5 shrink-0 text-slate-400" />
                     <span class="whitespace-nowrap text-left leading-tight">Tìm toàn hệ thống</span>
                 </button>
+                <div v-if="canPower" class="floating-actions__power">
+                    <button type="button" title="Khởi động lại hệ thống" aria-label="Khởi động lại hệ thống" class="floating-actions__power-btn" @click.stop="askPower('restart')"><RotateCw /><span class="floating-actions__power-label">Khởi động lại hệ thống</span></button>
+                    <button type="button" title="Tắt hệ thống" aria-label="Tắt hệ thống" class="floating-actions__power-btn is-off" @click.stop="askPower('shutdown')"><Power /><span class="floating-actions__power-label">Tắt hệ thống</span></button>
+                </div>
             </div>
         </Transition>
 
@@ -214,6 +224,8 @@ const panelClass = computed(() => [
             <span v-if="hasAlert && !open" class="floating-actions__badge" aria-hidden="true">{{ alerts.length }}</span>
         </button>
     </div>
+
+    <ServerPowerDialog v-if="powerAction" :action="powerAction" @close="powerAction = null" />
 </template>
 
 <style scoped>
@@ -270,6 +282,24 @@ const panelClass = computed(() => [
     border: 1px solid rgb(203 213 225); border-radius: 0.75rem; padding: 0.5rem 0.75rem; font-size: 0.75rem; font-weight: 600; color: rgb(71 85 105); transition: background 0.15s ease;
 }
 .floating-actions__search:last-child { margin-bottom: 0; }
+/* Hàng nút nguồn. Quy tắc cơ bản đặt TRƯỚC khối @media, nếu không sẽ đè mất kiểu "có chữ" và nút bị vỡ.
+   Màn hình nhỏ: hai nút vuông chỉ có biểu tượng. Từ 640px: mỗi nút một hàng, biểu tượng + chữ. */
+.floating-actions__power { margin-top: 0.375rem; display: flex; flex-direction: row; justify-content: flex-end; gap: 0.375rem; }
+.floating-actions__power-btn {
+    display: flex; flex: 0 0 auto; height: 2rem; width: 2rem; align-items: center; justify-content: center; gap: 0.5rem; padding: 0;
+    border: 1px solid rgb(203 213 225); border-radius: 0.625rem; background: transparent; color: rgb(71 85 105);
+    font-size: 0.75rem; font-weight: 600; line-height: 1.1rem; white-space: nowrap; transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.floating-actions__power-btn svg { height: 0.95rem; width: 0.95rem; flex-shrink: 0; }
+.floating-actions__power-btn:hover { background: rgb(241 245 249); }
+.floating-actions__power-btn.is-off { color: rgb(220 38 38); border-color: rgb(254 202 202); }
+.floating-actions__power-btn.is-off:hover { background: rgb(254 242 242); }
+.floating-actions__power-label { display: none; }
+@media (min-width: 640px) {
+    .floating-actions__power { flex-direction: column; justify-content: flex-start; gap: 0.25rem; }
+    .floating-actions__power-btn { width: 100%; height: auto; min-height: 2.25rem; justify-content: flex-start; padding: 0.4rem 0.75rem; border-radius: 0.75rem; }
+    .floating-actions__power-label { display: inline; }
+}
 .floating-actions__search:hover { background: rgb(241 245 249); }
 
 @keyframes fa-item-in { from { opacity: 0; transform: translateX(8px) scale(0.96); } to { opacity: 1; transform: none; } }

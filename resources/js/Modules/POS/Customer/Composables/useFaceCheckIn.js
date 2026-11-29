@@ -36,12 +36,16 @@ const readEnabled = (key) => { try { return localStorage.getItem(key) === '1' } 
 export const useFaceCheckIn = ({ paused = () => false, onConfirm = () => {}, currentCustomerId = () => null, storageKey = STORAGE_KEY, onVisit = () => {}, activeWhen = null } = {}) => {
     const page = usePage()
     // Tính năng có được chủ cửa hàng bật trong Cài đặt không (mặc định tắt).
-    const featureOn = computed(() => !!page.props.settings?.face_recognition_enabled)
+    // Công tắc tổng (Cài đặt → Camera & nhận diện) và công tắc riêng "Nhận diện tại POS".
+    const masterOn = computed(() => !!page.props.settings?.face_recognition_enabled)
+    const featureOn = computed(() => masterOn.value && page.props.settings?.face_pos_enabled !== false)
+    const trackingOn = computed(() => !!page.props.settings?.face_visit_tracking_enabled)
     const enabled = ref(readEnabled(storageKey))
     // activeWhen: bên ngoài (useFaceSource) quyết định lúc nào mở camera máy, ví dụ chỉ khi camera cửa không dùng được.
-    const active = computed(() => featureOn.value && (activeWhen ? !!activeWhen() : enabled.value))
+    // Ghi nhận lượt khách bật riêng: tắt gợi ý ở POS nhưng vẫn đếm khách thì camera máy vẫn phải chạy.
+    const cameraOn = computed(() => masterOn.value && (featureOn.value || trackingOn.value))
+    const active = computed(() => cameraOn.value && (activeWhen ? !!activeWhen() : enabled.value))
     // Ghi nhận lượt khách ra vào (Cài đặt → Khách hàng): mặc định tắt.
-    const trackingOn = computed(() => !!page.props.settings?.face_visit_tracking_enabled)
     const failed = ref(false)
     const facing = ref(readFacing()) // 'user' = camera trước, 'environment' = camera sau
     const switching = ref(false)
@@ -198,6 +202,12 @@ export const useFaceCheckIn = ({ paused = () => false, onConfirm = () => {}, cur
     }
 
     const buildSuggestions = (now) => {
+        // Nhận diện tại POS đang tắt (chỉ còn đếm lượt khách): không gợi ý khách cho thu ngân.
+        if (!featureOn.value) {
+            suggestions.value = []
+            clearTimeout(suggestionTimer)
+            return
+        }
         // Đang phục vụ khách khác thì không bật gợi ý; những người này nằm trong hàng chờ.
         if (paused()) {
             suggestions.value = []
@@ -251,6 +261,7 @@ export const useFaceCheckIn = ({ paused = () => false, onConfirm = () => {}, cur
 
     /* ---------------- hàng chờ ---------------- */
     const refreshQueue = (now = Date.now()) => {
+        if (!featureOn.value) { if (queue.value.length) queue.value = []; return }
         const inSuggestion = new Set(suggestions.value.map(item => item.trackId))
         const list = []
         const knownIds = new Set()
@@ -419,7 +430,7 @@ export const useFaceCheckIn = ({ paused = () => false, onConfirm = () => {}, cur
     }
 
     const start = async () => {
-        if (!featureOn.value || running) return
+        if (!cameraOn.value || running) return
         failed.value = false
         status.value = 'Đang mở camera…'
         tone.value = 'scanning'

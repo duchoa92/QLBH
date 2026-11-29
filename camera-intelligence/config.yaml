@@ -23,8 +23,8 @@ cameras:
   - id: "door-1"
     name: "Camera 2M"
     enabled: true
-    ai_rtsp_url: "rtsp://admin:L2533825@192.168.100.38:554/cam/realmonitor?channel=1&subtype=0"
-    view_rtsp_url: "rtsp://admin:L2533825@192.168.100.38:554/cam/realmonitor?channel=1&subtype=1"
+    ai_rtsp_url: "rtsp://admin:L2533825@192.168.100.39:554/cam/realmonitor?channel=1&subtype=0"
+    view_rtsp_url: "rtsp://admin:L2533825@192.168.100.39:554/cam/realmonitor?channel=1&subtype=1"
     width: 1280
     height: 720
     zone: entrance
