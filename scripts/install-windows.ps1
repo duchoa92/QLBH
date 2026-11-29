@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Chuẩn bị máy Windows (Laragon) để chạy QLBH. Chạy PowerShell bằng "Run as administrator":
 
@@ -114,7 +114,8 @@ if (-not (Test-Path 'public\build') -and (Test-Path 'package.json')) {
 
 if (-not $SkipScheduler) {
     Step 'Tạo Scheduled Task chạy lịch nền mỗi phút'
-    & (Join-Path $PSScriptRoot 'install-windows-scheduler.ps1') -PhpPath $php
+    try { & (Join-Path $PSScriptRoot 'install-windows-scheduler.ps1') -PhpPath $php }
+    catch { Warn "Chưa tạo được lịch chạy nền: $($_.Exception.Message). Chạy lại sau: .\scripts\install-windows-scheduler.ps1" }
 }
 
 if (-not $SkipFirewall) {

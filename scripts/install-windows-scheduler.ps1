@@ -1,31 +1,55 @@
-param(
+﻿param(
     [string] $TaskName = 'QLBH Laravel Scheduler',
     [string] $PhpPath
 )
 
+# Tạo Scheduled Task chạy "php artisan schedule:run" mỗi phút (sao lưu tự động, nhắc việc, dọn dữ liệu).
+# Chạy bằng PowerShell "Run as administrator" để task chạy ngầm bằng SYSTEM (không hiện cửa sổ, chạy cả khi chưa đăng nhập).
 $ErrorActionPreference = 'Stop'
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $artisanPath = Join-Path $projectRoot 'artisan'
 
 if (-not $PhpPath) {
-    $phpCommand = Get-Command php -ErrorAction Stop
-    $PhpPath = $phpCommand.Source
+    $phpCommand = Get-Command php -ErrorAction SilentlyContinue
+    if ($phpCommand) { $PhpPath = $phpCommand.Source }
+    else {
+        # Laragon thường không thêm PHP vào PATH: tìm bản PHP mới nhất của Laragon.
+        $found = Get-ChildItem 'C:\laragon\bin\php\*\php.exe' -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+        if ($found) { $PhpPath = $found.FullName } else { throw 'Không tìm thấy php.exe. Truyền đường dẫn bằng -PhpPath "C:\laragon\bin\php\php-8.x\php.exe".' }
+    }
+}
+if (-not (Test-Path -LiteralPath $PhpPath -PathType Leaf)) { throw "PHP CLI not found: $PhpPath" }
+if (-not (Test-Path -LiteralPath $artisanPath -PathType Leaf)) { throw "Laravel artisan not found: $artisanPath" }
+
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+
+# Parallel + giới hạn 10 phút: một lần chạy bị treo không được chặn các lần sau (IgnoreNew làm Task Scheduler trả mã 0x800710E0
+# và website báo "lịch chạy nền chưa hoạt động"). Việc sao lưu/nhắc việc đã có khóa chống chạy trùng riêng trong Laravel.
+# Dùng cmdlet thay vì schtasks.exe: schtasks mặc định KHÔNG chạy khi máy dùng pin và chỉ chạy khi đã đăng nhập.
+$action = New-ScheduledTaskAction -Execute $PhpPath -Argument ('"{0}" schedule:run' -f $artisanPath) -WorkingDirectory $projectRoot
+$everyMinute = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 1) -RepetitionDuration (New-TimeSpan -Days 3650)
+$atStartup = New-ScheduledTaskTrigger -AtStartup
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
+    -MultipleInstances Parallel -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
+
+if ($isAdmin) {
+    $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+    Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger @($everyMinute, $atStartup) -Settings $settings -Principal $principal -Force | Out-Null
+    Write-Output "Installed task '$TaskName' (SYSTEM, chạy ngầm mỗi phút, kể cả khi dùng pin hoặc chưa đăng nhập)."
+} else {
+    Write-Warning 'Không chạy bằng quyền Administrator: task chỉ chạy khi bạn đã đăng nhập Windows (và có thể hiện cửa sổ đen thoáng qua). Nên mở PowerShell bằng "Run as administrator" rồi chạy lại.'
+    Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $everyMinute -Settings $settings -Force | Out-Null
+    Write-Output "Installed task '$TaskName' for current user."
 }
 
-if (-not (Test-Path -LiteralPath $PhpPath -PathType Leaf)) {
-    throw "PHP CLI not found: $PhpPath"
+# Chạy thử ngay và báo kết quả (0 = thành công).
+Start-ScheduledTask -TaskName $TaskName
+Start-Sleep -Seconds 6
+$info = Get-ScheduledTaskInfo -TaskName $TaskName
+if ($info.LastTaskResult -eq 0) {
+    Write-Output 'OK: lịch chạy nền đã chạy thử thành công. Sau ~1 phút cảnh báo đỏ trên website sẽ biến mất.'
+} else {
+    Write-Warning ("Chạy thử trả về mã {0}. Thử tay để xem lỗi:  & '{1}' '{2}' schedule:run" -f $info.LastTaskResult, $PhpPath, $artisanPath)
 }
-
-if (-not (Test-Path -LiteralPath $artisanPath -PathType Leaf)) {
-    throw "Laravel artisan not found: $artisanPath"
-}
-
-$taskAction = '"{0}" "{1}" schedule:run' -f $PhpPath, $artisanPath
-$result = & schtasks.exe /Create /SC MINUTE /MO 1 /TN $TaskName /TR $taskAction /F 2>&1
-if ($LASTEXITCODE -ne 0) {
-    throw "Could not install Scheduled Task: $($result -join ' ')"
-}
-
-Write-Output "Installed task '$TaskName' to run Laravel Scheduler every minute."
-Write-Output 'Enable Automatic Backup in Settings > Backup and Restore to activate the backup schedule.'
-Write-Output 'The computer must be on; backups use the timezone selected in the application.'
+Write-Output 'Bật "Tự động sao lưu" trong Cài đặt > Sao lưu & khôi phục để kích hoạt lịch sao lưu.'
+Write-Output 'Máy phải đang bật (không ngủ) vào giờ hẹn; sao lưu dùng múi giờ đã chọn trong ứng dụng.'

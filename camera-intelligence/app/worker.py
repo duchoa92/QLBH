@@ -16,14 +16,25 @@ from .stream import RtspFrames
 from .tracker import Box, MultiFaceTracker, Track
 
 LOG = logging.getLogger(__name__)
-DISPLAY_TRACK_FRAMES = 2
+# Can 3 lan phat hien lien tiep moi hien khung (tru khi diem rat cao) de mot khung hinh nhieu khong tao khung gia.
+DISPLAY_TRACK_FRAMES = 3
 # A high YuNet confidence is much stronger evidence than a one-frame texture
 # hit.  It can be shown immediately, while lower-confidence boxes still need
 # two adjacent hits. Identity, visits and stored images always retain the
 # separate multi-sample SFace quality gate below.
-IMMEDIATE_OVERLAY_SCORE = 0.80
+IMMEDIATE_OVERLAY_SCORE = 0.90
 RECOGNITION_SAMPLE_COUNT = 3
 THUMB_MAX_CHARACTERS = 29_000
+
+
+def mean_descriptor(descriptors: list[list[float]]) -> list[float]:
+    """Trung binh (chuan hoa L2) cua cac mau SFace cung mot nguoi: on dinh hon mot khung nhin duy nhat, giam viec cung nguoi bi tach thanh 2 luot."""
+    vectors = np.asarray(descriptors, dtype=np.float32)
+    if vectors.ndim != 2 or vectors.shape[0] == 0:
+        return list(descriptors[0])
+    mean = vectors.mean(axis=0)
+    norm = float(np.linalg.norm(mean))
+    return (mean / norm).tolist() if norm > 1e-8 else list(descriptors[0])
 
 
 def analysis_stream_url(camera: CameraConfig) -> str:
@@ -217,7 +228,7 @@ class CameraWorker(threading.Thread):
                 'engine': 'sface-v1',
                 # Retain the sharpest normalized vector for an unknown-visit
                 # grouping. The other probes were only for robust matching.
-                'descriptor': descriptors[0],
+                'descriptor': mean_descriptor(descriptors),
                 'thumb': thumb,
             })
             if matched_identity:
@@ -334,7 +345,7 @@ class WorkerSupervisor:
         self.config = config
         self.workers: dict[str, CameraWorker] = {}
         self.states: dict[str, CameraState] = {}
-        self.publisher = EventPublisher(str(config.server.event_url).rsplit('/camera-intelligence/', 1)[0], config.server.camera_key, config.server.event_timeout_seconds)
+        self.publisher = EventPublisher(str(config.server.event_url).rsplit('/camera-intelligence/', 1)[0], config.server.camera_key, config.server.event_timeout_seconds, config.server.event_host, config.server.event_url_alternates)
 
     def start(self) -> None:
         self.stop()

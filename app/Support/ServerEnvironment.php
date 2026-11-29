@@ -44,7 +44,7 @@ class ServerEnvironment
         $checks = [];
 
         $phpOk = version_compare(PHP_VERSION, self::MIN_PHP, '>=');
-        $checks[] = self::check('php', 'PHP '.PHP_VERSION, $phpOk, 'error', $phpOk ? '' : 'Cần PHP '.self::MIN_PHP.' trở lên.', self::isLinux() ? 'sudo add-apt-repository ppa:ondrej/php && sudo apt install php8.4-cli php8.4-fpm (hoặc chạy scripts/install-ubuntu.sh)' : '');
+        $checks[] = self::check('php', 'PHP '.PHP_VERSION, $phpOk, 'error', $phpOk ? '' : 'Cần PHP '.self::MIN_PHP.' trở lên.', self::isLinux() ? 'sudo add-apt-repository ppa:ondrej/php && sudo apt install php8.4-cli php8.4-fpm (hoặc chạy scripts/install-ubuntu.sh)' : 'Laragon: chuột phải biểu tượng Laragon → PHP → chọn phiên bản PHP '.self::MIN_PHP.' trở lên.');
 
         foreach (self::REQUIRED_EXTENSIONS as $extension => $label) {
             $loaded = extension_loaded($extension);
@@ -220,6 +220,14 @@ class ServerEnvironment
             return $status;
         }
 
+        // scripts/install-ubuntu-scheduler.sh cài cron ở /etc/cron.d/qlbh-scheduler: coi như đã cài, không thêm dòng trùng vào crontab của user.
+        $systemCron = @file_get_contents('/etc/cron.d/qlbh-scheduler');
+        if (is_string($systemCron) && str_contains($systemCron, base_path()) && str_contains($systemCron, 'schedule:run')) {
+            $status['supported'] = true;
+            $status['installed'] = true;
+            return $status;
+        }
+
         try {
             $process = new Process(['crontab', '-l'], null, null, null, 5);
             $process->run();
@@ -277,7 +285,7 @@ class ServerEnvironment
     private static function permissionHint(array $paths): string
     {
         if (! self::isLinux()) {
-            return '';
+            return 'Windows: chuột phải thư mục QLBH → Properties → Security → Edit → cấp quyền Modify cho "Users" (hoặc chạy Laragon bằng Run as administrator).';
         }
         $user = self::webUser();
         $list = implode(' ', $paths);
@@ -288,7 +296,7 @@ class ServerEnvironment
     private static function installExtensionHint(string $extension): string
     {
         if (! self::isLinux()) {
-            return '';
+            return 'Laragon: chuột phải biểu tượng Laragon → PHP → Extensions → tick "'.$extension.'", rồi Reload.';
         }
         $short = ['pdo' => 'mysql', 'tokenizer' => 'common', 'ctype' => 'common', 'json' => 'common', 'fileinfo' => 'common', 'openssl' => 'common'][$extension] ?? $extension;
         $version = PHP_MAJOR_VERSION.'.'.PHP_MINOR_VERSION;

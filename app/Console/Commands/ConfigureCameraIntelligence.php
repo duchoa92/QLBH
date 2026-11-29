@@ -97,6 +97,8 @@ class ConfigureCameraIntelligence extends Command
                 ."  host: 127.0.0.1\n"
                 ."  port: 9070\n"
                 ."  event_url: ".$q($this->apiUrl())."\n"
+                ."  event_host: ".$q($this->apiHost())."\n"
+                ."  event_url_alternates: ".$q($this->apiAlternates())."\n"
                 ."  camera_key: ".$q(DoorCameraAccess::ensureKey())."\n"
                 ."  event_timeout_seconds: 4\n\n"
                 ."  webrtc_additional_hosts: ".$q($this->webrtcHosts())."\n\n"
@@ -215,6 +217,36 @@ class ConfigureCameraIntelligence extends Command
         // Docker/Linux deployments can retain APP_URL or pass --api-url
         // explicitly for their private API.
         return $route;
+    }
+
+    /**
+     * Windows/Laragon: gọi loopback nhưng gửi đúng tên host của QLBH (như trình duyệt), vì http://127.0.0.1/api thường
+     * rơi vào vhost mặc định của Apache và trả "Not Found". Trên Linux/Docker không cần (null).
+     */
+    private function apiHost(): ?string
+    {
+        if (PHP_OS_FAMILY !== 'Windows' || trim((string) $this->option('api-url')) !== '') {
+            return null;
+        }
+        $parts = parse_url((string) config('app.url'));
+        $host = $parts['host'] ?? null;
+        if (! is_string($host) || $host === '') {
+            return null;
+        }
+
+        return $host.(isset($parts['port']) ? ':'.$parts['port'] : '');
+    }
+
+    /** @return array<int, string> URL loopback dự phòng (http và https) để worker thử lần lượt. */
+    private function apiAlternates(): array
+    {
+        if ($this->apiHost() === null) {
+            return [];
+        }
+        $path = (string) (parse_url(rtrim(url('/api'), '/'), PHP_URL_PATH) ?: '/api');
+        $path = '/'.ltrim($path, '/');
+
+        return ['https://127.0.0.1'.$path, 'http://127.0.0.1'.$path];
     }
 
     /** @return array<int, string> */

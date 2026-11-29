@@ -26,10 +26,12 @@ class BackupController extends Controller
         return redirect()->route('settings.index', ['section' => 'backups']);
     }
 
-    public function pageData(CloudBackupStorage $cloudStorage): array
+    /** @return \Illuminate\Support\Collection<int, array{name: string, size: int, created_at: string}> */
+    private function localBackups()
     {
         $directory = storage_path('app/backups');
-        $backups = collect(is_dir($directory) ? File::files($directory) : [])
+
+        return collect(is_dir($directory) ? File::files($directory) : [])
             ->filter(fn ($file) => preg_match('/^backup_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:-\d{6})?\.zip$/', $file->getFilename()))
             ->sortByDesc(fn ($file) => $file->getFilename())
             ->map(fn ($file) => [
@@ -37,6 +39,45 @@ class BackupController extends Controller
                 'size' => $file->getSize(),
                 'created_at' => date('Y-m-d H:i:s', $file->getMTime()),
             ])->values();
+    }
+
+    private function scheduleData(): array
+    {
+        return [
+            'enabled' => (bool) setting('backup_enabled', false),
+            'frequency' => setting('backup_frequency', 'daily'),
+            'time' => setting('backup_time', '02:00'),
+            'weekday' => (int) setting('backup_weekday', 1),
+            'monthday' => (int) setting('backup_monthday', 1),
+            'last_run' => setting('backup_last_run'),
+            'last_error' => setting('backup_last_error'),
+        ];
+    }
+
+    /**
+     * Trạng thái nhẹ để trình duyệt hỏi định kỳ (không gọi đám mây): danh sách bản sao lưu cục bộ, lịch tự động,
+     * cảnh báo lịch chạy nền và ổ đĩa. Nhờ đó bản sao lưu mới / lịch chạy nền hoạt động lại tự hiện, không cần tải lại trang.
+     */
+    public function liveState()
+    {
+        $disk = null;
+        try {
+            $report = \App\Support\DiskHealth::report();
+            $disk = ($report['level'] ?? 'ok') === 'ok' ? null : $report;
+        } catch (Throwable) {
+        }
+
+        return response()->json([
+            'backups' => $this->localBackups(),
+            'schedule' => $this->scheduleData(),
+            'schedulerHealth' => \App\Support\SchedulerHealth::problem(),
+            'diskHealth' => $disk,
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function pageData(CloudBackupStorage $cloudStorage): array
+    {
+        $backups = $this->localBackups();
 
         $cloudConnections = BackupCloudConnection::query()->whereIn('provider', BackupCloudConnection::SUPPORTED_PROVIDERS)->orderBy('name')->get()->map(function ($connection) use ($cloudStorage) {
             try {
@@ -65,15 +106,7 @@ class BackupController extends Controller
                 ],
             ],
             'restore_preview' => session()->get('restore_preview'),
-            'schedule' => [
-                'enabled' => (bool) setting('backup_enabled', false),
-                'frequency' => setting('backup_frequency', 'daily'),
-                'time' => setting('backup_time', '02:00'),
-                'weekday' => (int) setting('backup_weekday', 1),
-                'monthday' => (int) setting('backup_monthday', 1),
-                'last_run' => setting('backup_last_run'),
-                'last_error' => setting('backup_last_error'),
-            ],
+            'schedule' => $this->scheduleData(),
         ];
     }
 

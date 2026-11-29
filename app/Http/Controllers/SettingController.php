@@ -437,13 +437,16 @@ class SettingController extends Controller
             : 'Đã lưu cài đặt');
 
         if ($cameraChanged && ! $cameraApplied) {
-            $response->with('error', 'Đã lưu địa chỉ camera, nhưng không thể làm mới Camera Platform. Mở lại phần Camera cửa để xem trạng thái dịch vụ.');
+            $response->with('error', 'Đã lưu địa chỉ camera, nhưng không thể làm mới Camera Platform. '.($this->cameraRefreshProblem ?? 'Mở lại phần Camera cửa để xem trạng thái dịch vụ.'));
         }
 
         return $response;
     }
 
     /** Đồng bộ RTSP đã lưu sang worker và MediaMTX trước khi trả kết quả lưu. */
+    /** Lý do cụ thể khi không làm mới được Camera Platform (hiện trong thông báo sau khi lưu). */
+    private ?string $cameraRefreshProblem = null;
+
     private function applyDoorCameraConfiguration(): bool
     {
         if (DoorCameraAccess::configuredCameras() === []) {
@@ -489,6 +492,14 @@ class SettingController extends Controller
                 }
             }
             return true;
+        } catch (\Illuminate\Http\Client\ConnectionException $exception) {
+            // Không kết nối được tới worker: dịch vụ Camera Platform chưa cài hoặc đang tắt (không phải lỗi lưu RTSP).
+            $this->cameraRefreshProblem = PHP_OS_FAMILY === 'Windows'
+                ? 'Camera Platform chưa chạy hoặc chưa được cài. Mở PowerShell (Run as administrator) tại thư mục QLBH và chạy: .\\deploy\\camera-platform\\install-windows.ps1'
+                : 'Camera Platform chưa chạy hoặc chưa được cài. Chạy: cd deploy/camera-platform && sudo docker compose up -d --build';
+            Log::warning('Không kết nối được Camera Platform để nạp lại cấu hình RTSP.', ['exception' => $exception->getMessage(), 'url' => config('camera_intelligence.service_url')]);
+
+            return false;
         } catch (\Throwable $exception) {
             Log::warning('Không thể làm mới Camera Platform sau khi đổi RTSP.', ['exception' => $exception->getMessage()]);
 

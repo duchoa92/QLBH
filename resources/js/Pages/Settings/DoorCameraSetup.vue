@@ -13,7 +13,8 @@ let copiedTimer = null
 const refreshStatus = async () => { try { const { data } = await window.axios.get(route('settings.door-camera.status')); status.value = { ...status.value, ...data } } catch {} }
 onMounted(() => { pollTimer = window.setInterval(refreshStatus, 4000) })
 onBeforeUnmount(() => { clearInterval(pollTimer); clearTimeout(copiedTimer) })
-const installCommand = computed(() => status.value.server_os === 'Linux'
+const isLinux = computed(() => status.value.server_os !== 'Windows')
+const installCommand = computed(() => isLinux.value
     ? 'cd deploy/camera-platform && sudo docker compose up -d --build'
     : '.\\deploy\\camera-platform\\install-windows.ps1')
 const copyText = async text => {
@@ -55,9 +56,9 @@ const badge = computed(() => !cameraConfigured.value
                     <button type="button" :disabled="regenerating" class="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold" @click="regenerateKey"><RefreshCw :size="13" :class="{ 'animate-spin': regenerating }" />Tạo khóa mới</button>
                 </div>
             </li>
-            <li><strong>3. Điều kiện duy nhất ngoài QLBH:</strong> Windows cần Python 64-bit 3.10–3.14. FFmpeg bản LGPL được script tải vào thư mục runtime riêng của QLBH, không cần cài hay sửa <code>PATH</code> hệ thống.</li>
+            <li><strong>3. Điều kiện duy nhất ngoài QLBH:</strong> <template v-if="isLinux">Ubuntu cần Docker và Docker Compose (<code>sudo apt install docker.io docker-compose-v2</code>).</template><template v-else>Windows cần Python 64-bit 3.10–3.14. FFmpeg bản LGPL được script tải vào thư mục runtime riêng của QLBH, không cần cài hay sửa <code>PATH</code> hệ thống.</template></li>
             <li><strong>4. Hoạt động nền:</strong> MediaMTX phát WebRTC; Camera Intelligence chạy độc lập 24/7, tự gửi heartbeat, nhãn và lượt khách về QLBH kể cả khi không mở trình duyệt.</li>
         </ol>
-        <p class="text-[11px] text-slate-500">Mở UDP/TCP 8189 và TCP 8889 cho WebRTC trên LAN. TCP 8189 là đường dự phòng khi mạng chặn UDP. Trên Ubuntu ưu tiên Docker Compose; trên Windows script cài native service.</p>
+        <p class="text-[11px] text-slate-500">Mở UDP/TCP 8189 và TCP 8889 cho WebRTC trên LAN. TCP 8189 là đường dự phòng khi mạng chặn UDP. {{ isLinux ? 'Ubuntu chạy bằng Docker Compose.' : 'Windows chạy bằng native service do script cài.' }}</p>
     </div>
 </template>

@@ -50,7 +50,8 @@ CODE="$(curl -ksS -o /dev/null -m 8 -w '%{http_code}' "https://127.0.0.1/login" 
 [[ $CODE == 200 || $CODE == 302 ]] && ok "Trang web trả lời (HTTP ${CODE})" || bad "Trang web không trả lời đúng (HTTP ${CODE:-không có})"
 
 head_ "Lịch chạy nền (cron)"
-if crontab -u "$WEB_USER" -l 2>/dev/null | grep -q "schedule:run"; then ok "Có dòng cron schedule:run cho ${WEB_USER}"; else bad "Chưa có cron cho ${WEB_USER}: chạy lại sudo bash scripts/install-ubuntu.sh"; fi
+if grep -qs "schedule:run" /etc/cron.d/qlbh-scheduler || crontab -u "$WEB_USER" -l 2>/dev/null | grep -q "schedule:run"; then ok "Có cron schedule:run cho ${WEB_USER}"; else bad "Chưa có cron schedule:run: chạy sudo bash scripts/install-ubuntu-scheduler.sh"; fi
+[[ -s "$APP_DIR/storage/logs/scheduler-error.log" ]] && bad "Cron ghi lỗi (xem $APP_DIR/storage/logs/scheduler-error.log): $(tail -n 3 "$APP_DIR/storage/logs/scheduler-error.log" | tr '\n' ' ')"
 HB="$(tinker 'echo (string) Cache::get("scheduler.heartbeat");')"
 if [[ $HB =~ ^[0-9]+$ ]]; then
     AGE=$(( ( $(date +%s) - HB ) / 60 ))

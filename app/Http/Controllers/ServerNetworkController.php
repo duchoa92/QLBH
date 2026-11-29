@@ -63,7 +63,7 @@ class ServerNetworkController extends Controller
             return response()->json(['message' => 'Không thể dùng IP '.$data['ip'].': '.($check['reason'] ?? $check['error'] ?? 'không rõ lý do').'.'], 422);
         }
         if (! ServerNetwork::request($data['ip'], $data['gateway'] ?? null, $data['dns'] ?? null)) {
-            return response()->json(['message' => 'Không gửi được yêu cầu đổi IP. Kiểm tra: sudo bash scripts/install-network-helper.sh'], 500);
+            return response()->json(['message' => 'Không gửi được yêu cầu đổi IP. '.ServerNetwork::helperHint()], 500);
         }
 
         return response()->json(['started' => true, 'new_ip' => $data['ip']], 202);
@@ -96,7 +96,7 @@ class ServerNetworkController extends Controller
             return response()->json(['message' => $support['message']], 422);
         }
         if (! ServerNetwork::power($data['action'])) {
-            return response()->json(['message' => 'Không gửi được yêu cầu tới máy chủ. Kiểm tra trợ giúp: scripts/install-network-helper.sh (Ubuntu) hoặc scripts\install-windows-helper.ps1 (Windows).'], 500);
+            return response()->json(['message' => 'Không gửi được yêu cầu tới máy chủ. '.ServerNetwork::helperHint()], 500);
         }
 
         return response()->json(['started' => true, 'action' => $data['action']], 202);

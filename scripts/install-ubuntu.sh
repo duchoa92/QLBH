@@ -177,12 +177,8 @@ if [[ ! -e public/storage && ! -L public/storage ]]; then
     "$PHP_BIN" artisan storage:link --no-interaction && chown -h "$WEB_USER":"$WEB_USER" public/storage || true
 fi
 
-log "Cài cron cho ${WEB_USER} (Laravel scheduler, mỗi phút)"
-CRON_LINE="* * * * * cd '${APP_DIR}' && ${PHP_BIN} artisan schedule:run >> /dev/null 2>&1"
-CURRENT="$(crontab -u "$WEB_USER" -l 2>/dev/null || true)"
-if ! grep -qF "${APP_DIR}" <<<"$CURRENT" || ! grep -qF 'schedule:run' <<<"$CURRENT"; then
-    printf '%s\n%s\n' "$CURRENT" "$CRON_LINE" | sed '/^$/d' | crontab -u "$WEB_USER" -
-fi
+log "Cài lịch chạy nền (cron, Laravel scheduler mỗi phút)"
+WEB_USER="$WEB_USER" PHP_BIN="$PHP_BIN" bash "$APP_DIR/scripts/install-ubuntu-scheduler.sh" || echo "Lịch chạy nền chưa hoạt động: xem lỗi ở trên rồi chạy lại sudo bash scripts/install-ubuntu-scheduler.sh" >&2
 
 IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 SCHEME="http"

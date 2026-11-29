@@ -109,6 +109,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/backups/cloud/{connection}/inspect', [BackupController::class, 'inspectCloudBackup'])->middleware('permission:backups.manage')->name('backups.cloud.inspect');
     Route::delete('/backups/cloud/{connection}', [BackupController::class, 'destroyCloudBackup'])->middleware('permission:backups.manage')->name('backups.cloud.destroy');
     Route::post('/backups/import', [BackupController::class, 'import'])->middleware('permission:backups.manage')->name('backups.import');
+    Route::get('/backups/state', [BackupController::class, 'liveState'])->middleware('permission:backups.manage')->name('backups.state');
     Route::get('/backups/progress/{operation}', [BackupController::class, 'progress'])->middleware('permission:backups.manage')->name('backups.progress');
     Route::post('/backups/{backup}/inspect', [BackupController::class, 'inspect'])->middleware('permission:backups.manage')->name('backups.inspect');
     Route::post('/backups/{backup}/restore', [BackupController::class, 'restore'])->middleware('permission:backups.manage')->name('backups.restore');

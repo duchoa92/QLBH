@@ -116,6 +116,44 @@ final class FaceMatcher
         return max(-1.0, min(1.0, $dot / sqrt($normA * $normB)));
     }
 
+    /**
+     * Ngưỡng gộp các lần thấy lại cùng MỘT KHÁCH LẠ vào một lượt. Thấp hơn ngưỡng nhận diện khách quen vì gộp nhầm hai khách lạ
+     * chỉ làm đếm thiếu một lượt, còn nhận nhầm khách quen thì gán sai tên. Cùng một người ở góc mặt khác thường chỉ đạt cosine 0.35-0.45.
+     */
+    public static function groupingThreshold(string $engine): float
+    {
+        $threshold = self::threshold($engine);
+        if (! in_array($engine, [self::SFACE, self::ARCFACE], true)) {
+            return $threshold;
+        }
+
+        return max((float) config('face.sface_group_floor', 0.36), $threshold - (float) config('face.sface_group_relax', 0.08));
+    }
+
+    /**
+     * Trộn vector mới vào vector đại diện (đã chuẩn hóa L2) để lượt khách lạ nhớ nhiều góc mặt hơn sau mỗi lần thấy lại.
+     *
+     * @param array<int, float|int|string> $current
+     * @param array<int, float|int|string> $probe
+     * @return array<int, float>
+     */
+    public static function blend(array $current, array $probe, float $probeWeight = 0.35): array
+    {
+        if (count($current) !== count($probe) || $current === []) {
+            return array_map('floatval', $current);
+        }
+        $mixed = [];
+        $norm = 0.0;
+        foreach ($current as $index => $value) {
+            $v = (1 - $probeWeight) * (float) $value + $probeWeight * (float) $probe[$index];
+            $mixed[] = $v;
+            $norm += $v * $v;
+        }
+        $norm = sqrt($norm);
+
+        return $norm > 1e-9 ? array_map(fn (float $v): float => $v / $norm, $mixed) : array_map('floatval', $current);
+    }
+
     /** @param array<int, float|int|string> $a @param array<int, float|int|string>|null $b */
     public static function isSamePerson(array $a, ?array $b, string $engine = self::HUMAN): bool
     {

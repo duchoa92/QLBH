@@ -7,7 +7,8 @@ use Illuminate\Support\Facades\Schedule;
 
 // Nhịp tim của lịch chạy nền: website dựa vào đây để cảnh báo khi cron/Scheduled Task không chạy.
 Schedule::call(fn () => Cache::forever('scheduler.heartbeat', now()->timestamp))->everyMinute()->name('scheduler-heartbeat');
-Schedule::command('backup:scheduled')->everyMinute()->withoutOverlapping();
+// runInBackground: sao lưu có thể chạy vài phút, không để nó chặn nhịp tim và các việc khác của schedule:run.
+Schedule::command('backup:scheduled')->everyMinute()->withoutOverlapping(60)->runInBackground();
 Schedule::command('work-shifts:prune')->dailyAt('00:10')->withoutOverlapping();
 Schedule::command('exports:prune')->dailyAt('00:20')->withoutOverlapping();
 Schedule::command('customer-visits:prune')->dailyAt('00:30')->withoutOverlapping();

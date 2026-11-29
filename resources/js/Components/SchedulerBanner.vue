@@ -5,6 +5,7 @@ import { X } from 'lucide-vue-next'
 import { collapseAlert, collapsedAlerts } from '@/Stores/systemAlerts'
 
 const page = usePage()
+const isWindows = computed(() => page.props.serverOs === 'windows')
 const problem = computed(() => page.props.schedulerHealth || null)
 // Đã ẩn thì được gộp vào nút chức năng nổi (FloatingActions): bấm nút đó để xem lại.
 const signature = computed(() => (problem.value?.backup_enabled ? 'backup' : 'plain'))
@@ -20,10 +21,14 @@ const collapsed = computed(() => !!problem.value && collapsedAlerts.scheduler ==
                 {{ problem.last_run ? `Lần chạy gần nhất: ${problem.last_run} (${problem.minutes_ago} phút trước).` : 'Chưa ghi nhận lần chạy nào.' }}
                 Sao lưu tự động, nhắc việc và dọn dữ liệu đều phụ thuộc vào lịch này.
             </p>
-            <p class="mt-1 text-xs">
-                <b>Cách khắc phục (Ubuntu):</b> chạy <code class="rounded bg-white/70 px-1">sudo bash scripts/install-ubuntu.sh</code>
+            <p v-if="isWindows" class="mt-1 text-xs">
+                <b>Cách khắc phục (Windows):</b> mở PowerShell bằng <i>Run as administrator</i> tại thư mục QLBH và chạy
+                <code class="rounded bg-white/70 px-1">.\scripts\install-windows-scheduler.ps1</code>;
+                hoặc mở Task Scheduler, kiểm tra tác vụ "QLBH Laravel Scheduler" đang ở trạng thái Ready/Running.
+            </p>
+            <p v-else class="mt-1 text-xs">
+                <b>Cách khắc phục (Ubuntu):</b> chạy <code class="rounded bg-white/70 px-1">sudo bash scripts/install-ubuntu-scheduler.sh</code>
                 hoặc kiểm tra bằng <code class="rounded bg-white/70 px-1">sudo bash scripts/qlbh-doctor.sh</code>.
-                Windows: mở Task Scheduler, kiểm tra tác vụ "QLBH Laravel Scheduler".
             </p>
         </div>
         <div class="flex items-center gap-2">

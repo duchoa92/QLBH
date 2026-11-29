@@ -58,6 +58,11 @@ log "Phân quyền và xóa cache"
 chown -R "$WEB_USER":"$WEB_USER" storage bootstrap/cache 2>/dev/null || true
 [[ -d public/build ]] && chown -R "$WEB_USER":"$WEB_USER" public/build 2>/dev/null || true
 "$PHP_BIN" artisan optimize:clear
+# optimize:clear chạy bằng root có thể tạo file thuộc root trong storage/bootstrap: trả lại quyền để cron (user web) ghi được.
+chown -R "$WEB_USER":"$WEB_USER" storage bootstrap/cache 2>/dev/null || true
+
+log "Kiểm tra lịch chạy nền (sao lưu tự động)"
+WEB_USER="$WEB_USER" PHP_BIN="$PHP_BIN" bash "$APP_DIR/scripts/install-ubuntu-scheduler.sh" || echo "Lịch chạy nền chưa hoạt động (xem lỗi ở trên)." >&2
 for svc in $(systemctl list-units --type=service --no-legend 'php*-fpm.service' 2>/dev/null | awk '{print $1}'); do systemctl reload "$svc" 2>/dev/null || true; done
 
 log "Xong. Trên điện thoại/trình duyệt hãy tải lại trang (Ctrl+Shift+R) hoặc xóa dữ liệu trang để lấy giao diện mới."

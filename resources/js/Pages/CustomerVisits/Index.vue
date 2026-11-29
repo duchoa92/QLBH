@@ -420,6 +420,7 @@ const remove = (visit) => {
             <CameraOff v-else class="mt-0.5 h-4 w-4 shrink-0" />
             <p v-if="!doorCamera.online">
                 Video camera cửa có thể vẫn xem được, nhưng Camera Intelligence đã mất heartbeat nên chưa ghi nhận lượt khách mới.
+                <span v-if="doorCamera.auth_problem" class="block font-semibold">{{ doorCamera.auth_problem }}</span>
                 Kiểm tra dịch vụ trong <Link href="/settings" class="font-semibold underline">Cài đặt → Khách hàng → Camera cửa</Link>.
             </p>
             <p v-else-if="!doorCamera.camera_ok">Camera Intelligence đang chạy nhưng không lấy được ảnh từ camera{{ doorCamera.message ? ': ' + doorCamera.message : '' }}. Kiểm tra nguồn RTSP trong <Link href="/settings" class="font-semibold underline">Cài đặt → Khách hàng → Camera cửa</Link>.</p>

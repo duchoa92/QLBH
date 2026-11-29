@@ -401,7 +401,7 @@ function goLogin() {
                             <li><b>Nhắc việc</b> mỗi ngày lúc 08:00 và <b>nhắc công nợ</b> thứ Hai hằng tuần</li>
                             <li><b>Dọn dữ liệu cũ</b> hằng đêm (lịch sử ca làm việc, file xuất, lượt khách ra vào)</li>
                         </ul>
-                        <p class="cron-desc"><b>Nên để BẬT.</b> Nếu TẮT, các việc trên sẽ không tự chạy (đặc biệt là sao lưu tự động). Bật lại sau bằng lệnh <code>sudo bash scripts/install-ubuntu.sh</code>.</p>
+                        <p class="cron-desc"><b>Nên để BẬT.</b> Nếu TẮT, các việc trên sẽ không tự chạy (đặc biệt là sao lưu tự động). Bật lại sau bằng lệnh <code>sudo bash scripts/install-ubuntu-scheduler.sh</code>.</p>
                     </div>
                     <p v-if="errors.database" class="banner error">{{ errors.database }}</p>
                     <footer class="actions"><button class="btn outline" type="button" :disabled="form.processing" @click="back">Quay lại</button><button class="btn primary big" type="button" :disabled="form.processing" @click="install">{{ form.processing ? 'Đang khởi tạo…' : 'Khởi tạo' }}</button></footer>

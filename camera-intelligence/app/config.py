@@ -11,6 +11,9 @@ class ServerConfig(BaseModel):
     host: str = "127.0.0.1"
     port: int = Field(default=9070, ge=1, le=65535)
     event_url: HttpUrl
+    # Ten host (Host header) cua QLBH khi goi qua loopback, va cac URL du phong (http/https) de thu lan luot.
+    event_host: str | None = None
+    event_url_alternates: list[str] = Field(default_factory=list)
     camera_key: str = Field(min_length=24)
     event_timeout_seconds: float = Field(default=4, ge=1, le=15)
     # Addresses advertised in WebRTC ICE candidates. Explicit values are

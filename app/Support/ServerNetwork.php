@@ -49,6 +49,14 @@ class ServerNetwork
         return self::windowsDir().'\\bin\\windows-network.ps1';
     }
 
+    /** Cách cài lại trợ giúp, đúng theo hệ điều hành đang chạy. */
+    public static function helperHint(): string
+    {
+        return self::isWindows()
+            ? 'Mở PowerShell "Run as administrator" tại thư mục QLBH và chạy: powershell -ExecutionPolicy Bypass -File scripts\\install-windows-helper.ps1'
+            : 'Chạy một lần trên máy chủ: sudo bash scripts/install-network-helper.sh (hoặc scripts/update.sh).';
+    }
+
     /** @return array{supported: bool, message: string} */
     public static function support(): array
     {

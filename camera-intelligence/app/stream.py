@@ -112,7 +112,10 @@ class RtspFrames:
             # face boxes within a few seconds of the browser's WebRTC view.
             # The worker retains only the newest decoded frame, so the brief
             # reconnect never creates a backlog in Python either.
-            if self.process is not None and monotonic() - self._session_started_at >= STREAM_REFRESH_SECONDS:
+            # Chỉ làm mới phiên khi phiên này đã nhận được ít nhất một khung hình. Nếu chưa có khung hình nào mà
+            # vẫn đóng sau 1,5 giây thì camera cần >3 giây để kết nối + chờ keyframe sẽ bị đóng/mở lại vô hạn và
+            # không bao giờ có hình. Phiên chưa có hình được xử lý bởi nhánh "stalled" (8 giây) bên dưới.
+            if self.process is not None and self._sequence > 0 and monotonic() - self._session_started_at >= STREAM_REFRESH_SECONDS:
                 self.stop()
                 sequence = 0
                 continue

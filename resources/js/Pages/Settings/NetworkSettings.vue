@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { usePage } from '@inertiajs/vue3'
 import { Network, Power, RefreshCw, RotateCw } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import FloatingInput from '@/Components/UI/FloatingInput.vue'
@@ -8,6 +9,8 @@ import { useConfirm } from '@/Composables/useConfirm'
 // Mạng & máy chủ: đổi IP, khởi động lại, tắt máy ngay trong Cài đặt (Ubuntu và Windows).
 // Đổi IP máy chủ: quét mạng, hiện IP dùng được / không dùng được, kiểm tra IP nhập vào rồi đổi.
 // Việc đổi chạy nền trên máy chủ (tự hoàn tác nếu mất mạng). Sau khi đổi, trang tự chuyển sang địa chỉ mới.
+const props = defineProps({ powerOnly: { type: Boolean, default: false } })
+const serverOs = computed(() => usePage().props.serverOs)
 const confirmBox = useConfirm()
 const loading = ref(false)
 const error = ref('')
@@ -199,13 +202,14 @@ const watchRestart = () => {
 }
 
 const retry = () => { phase.value = 'idle'; resultMessage.value = ''; scan() }
-onMounted(scan)
+onMounted(() => { if (!props.powerOnly) scan() })
 onBeforeUnmount(() => { stopPolling(); clearInterval(powerTimer) })
 </script>
 
 <template>
     <div class="space-y-4">
-        <div v-if="loading" class="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">Đang quét mạng để tìm IP đang được dùng (5-15 giây)...</div>
+        <div v-if="powerOnly" class="hidden" />
+        <div v-else-if="loading" class="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">Đang quét mạng để tìm IP đang được dùng (5-15 giây)...</div>
 
         <div v-else-if="error" class="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
             <p>{{ error }}</p>
@@ -296,19 +300,20 @@ onBeforeUnmount(() => { stopPolling(); clearInterval(powerTimer) })
                     <button type="button" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-50" :disabled="!canSubmit" @click="submit">Đổi IP</button>
                 </div>
             </section>
-
-            <section class="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-                <h3 class="flex items-center gap-2 text-sm font-bold text-slate-900"><Power :size="15" /> Điều khiển máy chủ</h3>
-                <p v-if="powerPhase === 'restarting'" class="rounded-md bg-blue-50 px-2.5 py-1.5 text-xs text-blue-900">Đang khởi động lại... trang sẽ tự tải lại khi máy chủ sẵn sàng.</p>
-                <p v-else-if="powerPhase === 'shutdown'" class="rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">Máy chủ đang tắt. Muốn bật lại, bấm nút nguồn trên máy chủ.</p>
-                <template v-else>
-                    <FloatingInput id="power-password" v-model="powerPassword" secret label="Mật khẩu của bạn (để xác nhận)" :error="powerError" />
-                    <div class="flex flex-wrap justify-end gap-2">
-                        <button type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50" @click="power('restart')"><RotateCw :size="14" /> Khởi động lại</button>
-                        <button type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white hover:bg-red-700" @click="power('shutdown')"><Power :size="14" /> Tắt máy</button>
-                    </div>
-                </template>
-            </section>
         </template>
+
+        <section v-if="powerOnly || info" class="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+            <h3 class="flex items-center gap-2 text-sm font-bold text-slate-900"><Power :size="15" /> Tắt / khởi động lại máy chủ</h3>
+            <p class="text-xs text-slate-500">Máy chủ đang chạy {{ serverOs === 'windows' ? 'Windows' : 'Ubuntu/Linux' }}. Cần nhập lại mật khẩu của bạn để xác nhận.</p>
+            <p v-if="powerPhase === 'restarting'" class="rounded-md bg-blue-50 px-2.5 py-1.5 text-xs text-blue-900">Đang khởi động lại... trang sẽ tự tải lại khi máy chủ sẵn sàng.</p>
+            <p v-else-if="powerPhase === 'shutdown'" class="rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">Máy chủ đang tắt. Muốn bật lại, bấm nút nguồn trên máy chủ.</p>
+            <template v-else>
+                <FloatingInput id="power-password" v-model="powerPassword" secret label="Mật khẩu của bạn (để xác nhận)" :error="powerError" />
+                <div class="flex flex-wrap justify-end gap-2">
+                    <button type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50" @click="power('restart')"><RotateCw :size="14" /> Khởi động lại</button>
+                    <button type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white hover:bg-red-700" @click="power('shutdown')"><Power :size="14" /> Tắt máy</button>
+                </div>
+            </template>
+        </section>
     </div>
 </template>

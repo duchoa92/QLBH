@@ -256,7 +256,7 @@ Lệnh này kiểm tra và báo ✓ / ✗ cho: IP tĩnh, internet và DNS, truy 
 
 **Sao lưu tự động không chạy thì kiểm tra theo thứ tự:**
 1. Công tắc **Sao lưu tự động** trong *Cài đặt → Sao lưu* phải **BẬT** (cài mới đã bật sẵn).
-2. **Lịch chạy nền (cron) phải đang chạy**: nếu không, website hiện thanh đỏ "Lịch chạy nền chưa hoạt động". Chạy lại `sudo bash scripts/install-ubuntu.sh`.
+2. **Lịch chạy nền (cron) phải đang chạy**: nếu không, website hiện thanh đỏ "Lịch chạy nền chưa hoạt động". Chạy `sudo bash scripts/install-ubuntu-scheduler.sh` (cũng tự chạy khi cài mới và khi `update.sh`; lỗi cron nếu có ghi ở `storage/logs/scheduler-error.log`). Trên Windows: PowerShell "Run as administrator" rồi `.\scripts\install-windows-scheduler.ps1` (tự chạy trong `install-windows.ps1`).
 3. Máy phải **đang bật** vào giờ sao lưu (mặc định 02:00). Máy tắt/ngủ vào giờ đó thì bản sao lưu được tạo ở lần chạy kế tiếp sau giờ hẹn trong ngày.
 4. Thư mục `storage` phải thuộc `www-data`: `sudo chown -R www-data:www-data /var/www/qlbh/storage`.
 5. Xem lỗi gần nhất ở trang *Sao lưu* hoặc trong `storage/logs/laravel.log`.

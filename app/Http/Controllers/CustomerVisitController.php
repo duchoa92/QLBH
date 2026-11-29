@@ -362,16 +362,31 @@ class CustomerVisitController extends Controller
         }
         $probe = array_map('floatval', $data['descriptor']);
 
-        $existing = CustomerVisit::query()
+        $candidates = CustomerVisit::query()
             ->whereNull('customer_id')
             ->whereNotNull('descriptor')
             ->where('descriptor_engine', $engine)
             ->where('last_seen_at', '>=', $now->copy()->subHours(self::UNKNOWN_WINDOW_HOURS))
-            ->get(['id', 'descriptor'])
-            ->first(fn (CustomerVisit $visit) => FaceMatcher::isSamePerson($probe, $visit->descriptor, $engine));
+            ->get(['id', 'descriptor']);
+
+        // Chọn lượt giống nhất (không phải lượt đầu tiên vượt ngưỡng) và dùng ngưỡng gộp riêng cho khách lạ.
+        $groupThreshold = FaceMatcher::groupingThreshold($engine);
+        $existing = null;
+        $bestSimilarity = 0.0;
+        foreach ($candidates as $candidate) {
+            $similarity = is_array($candidate->descriptor) ? FaceMatcher::similarity($probe, $candidate->descriptor, $engine) : 0.0;
+            if ($similarity >= $groupThreshold && $similarity > $bestSimilarity) {
+                $bestSimilarity = $similarity;
+                $existing = $candidate;
+            }
+        }
 
         if ($existing) {
             $changes = ['last_seen_at' => $now];
+            // Nhớ thêm góc mặt mới: vector đại diện dịch dần về giữa các góc đã thấy.
+            if (is_array($existing->descriptor)) {
+                $changes['descriptor'] = FaceMatcher::blend($existing->descriptor, $probe);
+            }
             if (! empty($data['camera_id'])) {
                 $changes['camera_id'] = $data['camera_id'];
             }

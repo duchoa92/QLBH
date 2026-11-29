@@ -24,6 +24,7 @@ import DiskHealthBanner from '@/Components/DiskHealthBanner.vue'
 import SchedulerBanner from '@/Components/SchedulerBanner.vue'
 import NetworkBanner from '@/Components/NetworkBanner.vue'
 import { openModal } from '@/Stores/modal'
+import { startBackupStatePolling, stopBackupStatePolling } from '@/Services/backupState'
 import { prepareOpenPos } from '@/utils/pos'
 import { imageUrl } from '@/utils/imageUrl'
 import { appBasePath } from '@/utils/appPaths'
@@ -168,12 +169,14 @@ const onGlobalSearchShortcut = (event) => {
 }
 
 onMounted(() => {
+    startBackupStatePolling()
     window.addEventListener('keydown', onGlobalSearchShortcut)
     updateViewport()
     window.addEventListener('resize', updateViewport)
 })
 
 onBeforeUnmount(() => {
+    stopBackupStatePolling()
     window.removeEventListener('keydown', onGlobalSearchShortcut)
     window.removeEventListener('resize', updateViewport)
     clearTimeout(headerTimer)

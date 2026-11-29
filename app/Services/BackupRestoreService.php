@@ -346,6 +346,7 @@ class BackupRestoreService
                 catch (\Throwable $rollbackError) { report($rollbackError); }
                 throw new RuntimeException('Không thể gộp dữ liệu; thao tác đã được hoàn tác. Điểm phục hồi: '.basename($recovery).'. '.$exception->getMessage(), previous: $exception);
                 }
+            $this->refreshAfterRestore();
             return ['mode' => 'merge', 'conflict_policy' => $conflictPolicy, 'summary' => $inspection['summary'], 'has_files' => $inspection['has_files'], 'files_count' => $inspection['files_count'], 'files_total_bytes' => $inspection['files_total_bytes'], 'files_omitted' => $inspection['files_omitted'], 'backup_file_details' => $inspection['files'], 'merge_report' => $mergeReport];
         }
 
@@ -370,6 +371,7 @@ class BackupRestoreService
             } catch (\Throwable $rollbackError) { report($rollbackError); }
             throw new RuntimeException('Khôi phục bị lỗi; hệ thống đã thử phục hồi dữ liệu trước thao tác. Điểm phục hồi: '.basename($recovery).'. '.$exception->getMessage(), previous: $exception);
         }
+        $this->refreshAfterRestore();
         $restoredRows = 0;
         $restoredTables = [];
         foreach (array_keys($inspection['tables']) as $table) {
@@ -385,6 +387,23 @@ class BackupRestoreService
             }
         }
         return ['mode' => 'replace', 'recovery_backup' => basename($recovery), 'summary' => $inspection['summary'], 'has_files' => $inspection['has_files'], 'files_count' => $inspection['files_count'], 'files_total_bytes' => $inspection['files_total_bytes'], 'files_omitted' => $inspection['files_omitted'], 'backup_file_details' => $inspection['files'], 'restored_rows' => $restoredRows, 'table_report' => $restoredTables, 'files' => $fileReport];
+    }
+
+    /**
+     * Sau khi dữ liệu đổi (vai trò, quyền, tài khoản), bộ nhớ đệm cũ không còn đúng: quyền Spatie đang cache theo id cũ
+     * và bộ đếm "đăng nhập sai quá nhiều lần" nằm trong cache nên có thể khiến tài khoản vừa khôi phục không vào được.
+     * Xóa cache nhưng giữ nhịp tim lịch chạy nền để không báo nhầm "lịch chạy nền chưa hoạt động".
+     */
+    private function refreshAfterRestore(): void
+    {
+        try {
+            $heartbeat = \Illuminate\Support\Facades\Cache::get('scheduler.heartbeat');
+            try { app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions(); } catch (\Throwable $exception) { report($exception); }
+            try { \Illuminate\Support\Facades\Cache::flush(); } catch (\Throwable $exception) { report($exception); }
+            if ($heartbeat !== null) \Illuminate\Support\Facades\Cache::forever('scheduler.heartbeat', $heartbeat);
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
     }
 
     private function open(string $name): ZipArchive

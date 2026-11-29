@@ -337,7 +337,9 @@ const applyRestorePreview = (preview) => {
 
 const applyPreviewFromPage = (page) => applyRestorePreview(page?.props?.restore_preview)
 
-watch(() => props.restore_preview, openRestorePreview, { immediate: true })
+// Không dùng immediate ở đây: openRestorePreview đọc canMergeRestore (khai báo ở cuối file), gọi sớm sẽ lỗi
+// "Cannot access before initialization" và làm trắng cả trang Cài đặt. Lần gọi đầu tiên nằm ở cuối <script setup>.
+watch(() => props.restore_preview, (preview) => openRestorePreview(preview))
 
 const beginRestoreComparison = (backupName, title) => {
     stashPreview(null)
@@ -496,6 +498,9 @@ const conflictPolicyOptions = [
     { value: 'keep_current', label: 'Giữ nguyên dữ liệu hiện tại' },
     { value: 'use_backup', label: 'Ghi đè bằng dữ liệu bản sao lưu' },
 ]
+
+// Trang vừa dựng lại sau khi kiểm tra xong (server chuyển hướng kèm kết quả): mở hộp đối chiếu khi mọi biến đã khai báo.
+if (props.restore_preview) openRestorePreview(props.restore_preview)
 </script>
 
 <template>

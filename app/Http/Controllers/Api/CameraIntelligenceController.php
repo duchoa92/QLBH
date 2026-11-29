@@ -27,7 +27,7 @@ class CameraIntelligenceController extends Controller
     public function heartbeat(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'cameras' => ['required', 'array', 'max:64'],
+            'cameras' => ['present', 'array', 'max:64'],
             'cameras.*.id' => ['required', 'string', 'max:64'],
             'cameras.*.running' => ['required', 'boolean'],
             'cameras.*.inference_ready' => ['required', 'boolean'],
@@ -76,7 +76,7 @@ class CameraIntelligenceController extends Controller
         return response()->json([
             'ready' => self::status()['online'],
             'camera' => (string) request()->query('camera', 'door-1'),
-            'message' => self::status()['online'] ? null : 'Camera Intelligence chưa gửi heartbeat.',
+            'message' => self::status()['online'] ? null : (self::status()['auth_problem'] ?? 'Camera Intelligence chưa gửi heartbeat.'),
         ]);
     }
 
@@ -145,6 +145,14 @@ class CameraIntelligenceController extends Controller
         $cameras = $online ? ($data['cameras'] ?? []) : [];
         $runtime = collect($cameras)->keyBy(fn (array $camera) => (string) ($camera['id'] ?? ''));
         $error = collect($cameras)->pluck('last_error')->filter()->first();
+        // Worker vẫn gọi API nhưng bị từ chối (khóa camera đổi/mất, thường sau khi khôi phục sao lưu): nói rõ lý do.
+        $failure = Cache::get('camera_intelligence.auth_failure');
+        $authProblem = null;
+        if (! $online && is_array($failure) && ($failure['at'] ?? 0) >= now()->timestamp - 300) {
+            $authProblem = ($failure['status'] ?? 0) === 503
+                ? 'Worker camera đang gọi nhưng máy chủ chưa có khóa camera (hoặc không giải mã được, ví dụ khôi phục dữ liệu từ máy khác APP_KEY). Mở Cài đặt → Khách hàng → Camera cửa để tạo khóa, rồi cài lại worker bằng lệnh mới.'
+                : 'Worker camera gửi sai khóa X-Camera-Key (khóa đã đổi, ví dụ sau khi khôi phục sao lưu). Lấy lệnh cài mới ở Cài đặt → Khách hàng → Camera cửa và chạy lại trên máy chạy worker.';
+        }
         $sources = DoorCameraAccess::publicCameras();
         $sourceSignature = collect($sources)->map(fn (array $camera) => implode('|', [
             $camera['id'], $camera['enabled'] ? '1' : '0', $camera['snapshot_url'], $camera['view_rtsp_url'],
@@ -173,7 +181,8 @@ class CameraIntelligenceController extends Controller
             'online' => $online,
             'camera_ok' => $ready,
             'cameras' => $cameras,
-            'message' => $error,
+            'message' => $authProblem ?? $error,
+            'auth_problem' => $authProblem,
             'seconds_ago' => is_array($data) ? now()->timestamp - $data['at'] : null,
             // Browser-safe list and individual runtime state for the camera
             // switcher. RTSP URLs and credentials are never returned here.

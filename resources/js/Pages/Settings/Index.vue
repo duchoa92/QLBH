@@ -19,8 +19,9 @@ import CloudStorageSettings from './CloudStorageSettings.vue'
 import MailSettings from './MailSettings.vue'
 import NetworkSettings from './NetworkSettings.vue'
 import { mergeLabelTemplate } from '@/utils/printLabels'
-import { Plus, Save, Trash2, Mail, Store, DatabaseBackup, Cloud, ChevronRight, CreditCard, Boxes, Printer, QrCode, HardDrive, RefreshCw, Volume2, Award, Network } from 'lucide-vue-next'
+import { Plus, Save, Trash2, Mail, Store, DatabaseBackup, Cloud, ChevronRight, CreditCard, Boxes, Printer, QrCode, HardDrive, RefreshCw, Volume2, Award, Network, Power } from 'lucide-vue-next'
 import BackupsIndex from '@/Pages/Backups/Index.vue'
+import { liveBackupState } from '@/Services/backupState'
 import { VIET_QR_THEMES } from '@/Modules/POS/Payment/Utils/qrThemes'
 import { hasPaymentVoice, testPaymentVoice as playPaymentVoiceTest } from '@/Modules/POS/Payment/Utils/paymentAlerts'
 import { appBaseUrl } from '@/utils/appPaths'
@@ -47,6 +48,13 @@ const props = defineProps({
 })
 
 const activeModal = ref(null)
+// Danh sách sao lưu và lịch tự động được làm mới ngầm (xem Services/backupState.js); khi trang nhận props mới từ máy chủ thì bỏ bản tạm.
+liveBackupState.backups = null
+liveBackupState.schedule = null
+const shownBackups = computed(() => liveBackupState.backups ?? props.backups)
+const shownSchedule = computed(() => liveBackupState.schedule ?? props.schedule)
+watch(() => props.backups, () => { liveBackupState.backups = null })
+watch(() => props.schedule, () => { liveBackupState.schedule = null })
 const confirmBox = useConfirm()
 const paymentVoiceAvailable = ref(false)
 const paymentVoiceChecked = ref(false)
@@ -171,6 +179,7 @@ const applySection = (section) => {
     else if (section === 'loyalty' && props.can_edit_settings) activeModal.value = section
     else if (section === 'mail' && props.can_edit_settings) activeModal.value = section
     else if (section === 'network' && props.can_edit_settings) activeModal.value = section
+    else if (section === 'power' && props.can_edit_settings) activeModal.value = section
     else if (!section) activeModal.value = null
 }
 
@@ -455,7 +464,8 @@ const settingGroups = computed(() => [
         cards: [
             { key: 'system', title: 'Thông tin & hệ thống', description: 'Tên, địa chỉ, số điện thoại, tiền tệ, ngày giờ.', icon: Store, tone: 'bg-blue-50 text-blue-700', hover: 'hover:border-blue-300', visible: props.can_edit_settings },
             { key: 'mail', title: 'Email gửi thư', description: 'SMTP để gửi liên kết quên mật khẩu.', icon: Mail, tone: 'bg-indigo-50 text-indigo-700', hover: 'hover:border-indigo-300', visible: props.can_edit_settings },
-            { key: 'network', title: 'Mạng & máy chủ', description: 'Đổi IP, khởi động lại, tắt máy chủ.', icon: Network, tone: 'bg-teal-50 text-teal-700', hover: 'hover:border-teal-300', visible: props.can_edit_settings },
+            { key: 'network', title: 'Mạng & máy chủ', description: 'Quét mạng, đổi IP máy chủ.', icon: Network, tone: 'bg-teal-50 text-teal-700', hover: 'hover:border-teal-300', visible: props.can_edit_settings },
+            { key: 'power', title: 'Tắt & khởi động lại', description: 'Khởi động lại hoặc tắt máy chủ.', icon: Power, tone: 'bg-red-50 text-red-700', hover: 'hover:border-red-300', visible: props.can_edit_settings },
             { key: 'printing', title: 'In ấn', description: 'Hóa đơn, khổ giấy, tem sản phẩm, hợp đồng.', icon: Printer, tone: 'bg-sky-50 text-sky-700', hover: 'hover:border-sky-300', visible: props.can_edit_settings },
         ],
     },
@@ -1256,13 +1266,17 @@ const bankLockedText = computed(() =>
         </BaseModal>
 
         <BaseModal v-if="activeModal === 'backups' && can_manage_backups" title="Sao lưu và khôi phục" size="xl" body-class="bg-slate-50 p-4 sm:p-5" @close="closeModal">
-            <BackupsIndex hide-header :backups="backups" :cloud_connections="cloud_connections" :cloud_oauth="cloud_oauth" :schedule="schedule" :restore_preview="restore_preview" @manage-cloud="openModal('cloud')" />
+            <BackupsIndex hide-header :backups="shownBackups" :cloud_connections="cloud_connections" :cloud_oauth="cloud_oauth" :schedule="shownSchedule" :restore_preview="restore_preview" @manage-cloud="openModal('cloud')" />
         </BaseModal>
         <BaseModal v-if="activeModal === 'mail' && can_edit_settings" title="Email gửi thư" size="lg" body-class="max-h-[70dvh] overflow-y-auto bg-slate-50/60 p-3 sm:p-4" @close="closeModal">
             <MailSettings :mail="mail_settings || {}" />
         </BaseModal>
         <BaseModal v-if="activeModal === 'network' && can_edit_settings" title="Mạng & máy chủ" size="lg" body-class="max-h-[70dvh] overflow-y-auto bg-slate-50/60 p-3 sm:p-4" @close="closeModal">
             <NetworkSettings />
+        </BaseModal>
+
+        <BaseModal v-if="activeModal === 'power' && can_edit_settings" title="Tắt & khởi động lại hệ thống" size="md" body-class="max-h-[70dvh] overflow-y-auto bg-slate-50/60 p-3 sm:p-4" @close="closeModal">
+            <NetworkSettings power-only />
         </BaseModal>
         <BaseModal v-if="activeModal === 'cloud' && can_manage_backups" title="Kho lưu trữ đám mây" size="lg" body-class="max-h-[70dvh] overflow-y-auto bg-slate-50/60 p-3 sm:p-4" @close="closeModal">
             <CloudStorageSettings :connections="cloud_connections" :oauth="cloud_oauth" />
