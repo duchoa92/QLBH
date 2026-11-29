@@ -60,39 +60,6 @@ def identity_quality(frame: np.ndarray, box: Box) -> tuple[float, float, bool]:
     return pose, sharpness, sufficiently_large and pose >= 0.65 and sharpness >= 0.20
 
 
-# Diem toi thieu YuNet de coi la khuon mat (chu thich cu ghi 0.65 nhung ma dang dat 0.50 -> de nhan nham quan ao, hoa van).
-SCORE_THRESHOLD = 0.65
-
-
-def plausible_face(width: float, height: float, landmarks: tuple[tuple[float, float], ...]) -> bool:
-    """Loai cac phat hien khong giong mat nguoi dua tren hinh hoc 5 diem moc (YuNet co the "thay mat" o vat co hoa van).
-
-    Mat that: ti le khung gan vuong, hai mat ngang nhau tuong doi, mui nam duoi duong noi hai mat, mieng nam duoi mui,
-    khoang cach hai mat chiem mot phan hop ly be rong khuon mat. Nguong cố ý rong de van nhan mat nghieng/cui nhe.
-    """
-    if width <= 0 or height <= 0 or not 0.5 <= width / height <= 1.5:
-        return False
-    if len(landmarks) != 5:
-        return False
-    right_eye, left_eye, nose, right_mouth, left_mouth = (np.asarray(point, dtype=np.float32) for point in landmarks)
-    eye_distance = float(np.linalg.norm(right_eye - left_eye))
-    if eye_distance < 1:
-        return False
-    eye_mid, mouth_mid = (right_eye + left_eye) / 2, (right_mouth + left_mouth) / 2
-    if not 0.2 * width <= eye_distance <= 0.95 * width:
-        return False
-    if abs(float(right_eye[1] - left_eye[1])) / eye_distance > 0.6:
-        return False
-    if not (float(nose[1]) > float(eye_mid[1]) and float(mouth_mid[1]) > float(nose[1])):
-        return False
-    if float(mouth_mid[1] - eye_mid[1]) < 0.25 * eye_distance:
-        return False
-    # Mui phai nam giua hai mat theo chieu ngang (mat nghieng nhieu moi lech lon).
-    if abs(float(nose[0] - eye_mid[0])) > 0.9 * eye_distance:
-        return False
-    return True
-
-
 def nchw(image: np.ndarray, *, swap_rb: bool = False) -> np.ndarray:
     """Build an OpenVINO tensor from a BGR image, matching OpenCV's blobs."""
     if swap_rb:
@@ -174,7 +141,7 @@ class YuNetSFaceEngine:
             # 0.65 removes weak texture/door-frame false positives while the
             # validated door-camera face scores around 0.9.  Track stability
             # below supplies the second guard against a one-frame false hit.
-            detector_path, '', (INPUT, INPUT), SCORE_THRESHOLD, 0.3, 5000,
+            detector_path, '', (INPUT, INPUT), 0.50, 0.3, 5000,
         )
         self.recognizer = core.compile_model(recognizer_path, device)
         self.recognizer_input = self.recognizer.input(0)
@@ -195,8 +162,6 @@ class YuNetSFaceEngine:
                  (float(row[5 + point * 2]) - top) / scale)
                 for point in range(5)
             )
-            if not plausible_face(width / scale, height / scale, points):
-                continue
             faces.append(Box(
                 (x - left) / scale, (y - top) / scale, width / scale, height / scale,
                 float(row[14]), points,
