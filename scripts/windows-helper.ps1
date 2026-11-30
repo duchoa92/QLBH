@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Tác vụ nền "QLBH Helper" (chạy bằng SYSTEM, tự khởi động cùng Windows). Theo dõi thư mục %ProgramData%\QLBH\inbox:
       - ip-change.req : yêu cầu đổi IP từ trang Cài đặt  -> gọi windows-network.ps1 -ApplyRequest (tự kiểm tra lại mọi giá trị)

@@ -195,7 +195,7 @@ update_app_for_new_ip() {  # old new
         [[ $sname != "_" ]] && san="${san},DNS:${sname}"
         local T; T="$(mktemp -d)"
         if openssl genrsa -out "$T/server.key" 2048 2>/dev/null \
-            && openssl req -new -key "$T/server.key" -subj "/CN=${sname/_/${new}}" -out "$T/server.csr" \
+            && openssl req -new -key "$T/server.key" -subj "/CN=${sname/_/${new}}" -out "$T/server.csr" 2>/dev/null \
             && printf 'subjectAltName=%s\nbasicConstraints=CA:FALSE\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n' "$san" > "$T/server.ext" \
             && openssl x509 -req -in "$T/server.csr" -CA "$SSL_DIR/rootCA.crt" -CAkey "$SSL_DIR/rootCA.key" -CAcreateserial \
                 -out "$T/server.crt" -days 825 -sha256 -extfile "$T/server.ext" 2>/dev/null; then
@@ -207,8 +207,17 @@ update_app_for_new_ip() {  # old new
         fi
         rm -rf "$T"
     fi
+    # Nếu vhost ghi cứng IP cũ (server_name) thì đổi luôn sang IP mới.
+    replace_ip_in_file "$SITE" "$old" "$new" && ok "nginx: đã đổi IP cũ sang IP mới trong ${SITE}" || true
+    # Tường lửa ufw (nếu đang bật): bảo đảm cổng web vẫn mở cho mạng nội bộ.
+    if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
+        for _p in 80 443; do ufw allow "${_p}/tcp" >/dev/null 2>&1 || true; done
+        ok "ufw: đã bảo đảm mở cổng 80/443"
+    fi
     if command -v nginx >/dev/null 2>&1 && systemctl is-active --quiet nginx 2>/dev/null; then
-        nginx -t >/dev/null 2>&1 && systemctl reload nginx && ok "Đã nạp lại nginx" || bad "nginx lỗi cấu hình: chạy nginx -t để xem chi tiết"
+        if nginx -t >/dev/null 2>&1; then
+            { systemctl reload nginx || systemctl restart nginx; } && ok "Đã nạp lại nginx (chứng chỉ + cấu hình mới)" || bad "Không nạp lại được nginx: sudo systemctl restart nginx"
+        else bad "nginx lỗi cấu hình, KHÔNG nạp lại: chạy nginx -t để xem chi tiết"; fi
     fi
 }
 
@@ -221,10 +230,17 @@ verify_after_change() {
     ping -c1 -W3 1.1.1.1 >/dev/null 2>&1 && ok "Ra được internet" || warn "Chưa ra được internet (kiểm tra DNS/gateway/router)"
     getent hosts github.com >/dev/null 2>&1 && ok "DNS hoạt động" || warn "DNS chưa phân giải được tên miền"
     if systemctl is-active --quiet nginx 2>/dev/null; then
-        code="$(curl -ksS -o /dev/null -m 8 -w '%{http_code}' "https://${NEW_IP}/login" 2>/dev/null || true)"
-        if [[ $code == 000 || -z $code ]]; then
-            code="$(curl -sS -o /dev/null -m 8 -w '%{http_code}' "http://${NEW_IP}/login" 2>/dev/null || true)"
-        else scheme=https; fi
+        # Chờ web trả lời (tối đa ~20 giây) rồi mới coi là xong: trang trên trình duyệt chỉ tự chuyển sang IP mới khi web đã sẵn sàng.
+        local _try
+        for _try in 1 2 3 4 5 6 7 8 9 10; do
+            scheme=http
+            code="$(curl -ksS -o /dev/null -m 6 -w '%{http_code}' "https://${NEW_IP}/login" 2>/dev/null || true)"
+            if [[ $code == 000 || -z $code ]]; then
+                code="$(curl -sS -o /dev/null -m 6 -w '%{http_code}' "http://${NEW_IP}/login" 2>/dev/null || true)"
+            else scheme=https; fi
+            [[ $code == 200 || $code == 302 || $code == 301 ]] && break
+            sleep 2
+        done
         [[ $code == 200 || $code == 302 || $code == 301 ]] && ok "Website trả lời tại ${scheme}://${NEW_IP} (HTTP ${code})" || bad "Website không trả lời tại IP mới (HTTP ${code:-không có}): chạy sudo bash scripts/qlbh-doctor.sh"
     fi
 }

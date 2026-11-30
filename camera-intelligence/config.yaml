@@ -1,13 +1,13 @@
 server:
   host: 127.0.0.1
   port: 9070
-  event_url: "http://127.0.0.1/api"
-  event_host: "192.168.100.201"
-  event_url_alternates: ["https://127.0.0.1/api","http://127.0.0.1/api"]
-  camera_key: "odMgcC39CEeZlieyOvG27Olymedxy2mBYkYr7O0NPbl02Ijl"
+  event_url: "http://127.0.0.1/qlbh/public/api"
+  event_host: "localhost"
+  event_url_alternates: ["https://127.0.0.1/qlbh/public/api","http://127.0.0.1/qlbh/public/api"]
+  camera_key: "eNNwXdDrdrnFvKHFH7gunH3JGESo7qFApdFPr1XgzQ7tNp87"
   event_timeout_seconds: 4
 
-  webrtc_additional_hosts: ["127.0.0.1","192.168.100.201"]
+  webrtc_additional_hosts: ["127.0.0.1"]
 
 inference:
   device: AUTO
@@ -21,18 +21,18 @@ inference:
 
 cameras:
   - id: "door-1"
-    name: "Camera 2M"
+    name: "Camera PA"
     enabled: true
-    ai_rtsp_url: "rtsp://admin:L2533825@192.168.100.39:554/cam/realmonitor?channel=1&subtype=0"
-    view_rtsp_url: "rtsp://admin:L2533825@192.168.100.39:554/cam/realmonitor?channel=1&subtype=1"
+    ai_rtsp_url: "rtsp://admin:Duchoa0610@192.168.0.6:554/Streaming/Channels/101"
+    view_rtsp_url: "rtsp://admin:Duchoa0610@192.168.0.6:554/Streaming/Channels/102"
     width: 1280
     height: 720
     zone: entrance
   - id: "camera-2"
-    name: "Camera 4M"
+    name: "Camera PK"
     enabled: true
-    ai_rtsp_url: "rtsp://admin:L2FACED2@192.168.100.213:554/cam/realmonitor?channel=1&subtype=0"
-    view_rtsp_url: "rtsp://admin:L2FACED2@192.168.100.213:554/cam/realmonitor?channel=1&subtype=1"
+    ai_rtsp_url: "rtsp://admin:Duchoa0610@192.168.0.4:554/Streaming/Channels/101"
+    view_rtsp_url: "rtsp://admin:Duchoa0610@192.168.0.4:554/Streaming/Channels/102"
     width: 1280
     height: 720
     zone: entrance

@@ -19,7 +19,7 @@ import CloudStorageSettings from './CloudStorageSettings.vue'
 import MailSettings from './MailSettings.vue'
 import NetworkSettings from './NetworkSettings.vue'
 import { mergeLabelTemplate } from '@/utils/printLabels'
-import { Plus, Save, Trash2, Mail, Store, DatabaseBackup, Cloud, ChevronRight, CreditCard, Boxes, Printer, QrCode, HardDrive, RefreshCw, Volume2, Award, Network, Camera as CameraIcon } from 'lucide-vue-next'
+import { Plus, Save, Trash2, Mail, Store, DatabaseBackup, Cloud, ChevronRight, CreditCard, Boxes, Printer, QrCode, HardDrive, RefreshCw, Volume2, Award, Network, Camera as CameraIcon, AlertTriangle } from 'lucide-vue-next'
 import BackupsIndex from '@/Pages/Backups/Index.vue'
 import { liveBackupState } from '@/Services/backupState'
 import { VIET_QR_THEMES } from '@/Modules/POS/Payment/Utils/qrThemes'
@@ -474,11 +474,16 @@ const removeCamera = index => {
 // Trạng thái từng camera lấy từ dịch vụ camera (hỏi 4 giây một lần khi đang mở mục Camera & nhận diện).
 // Màu tên tab: xanh = đang nhận hình, vàng = đang kiểm tra / chưa có hình, đỏ = dịch vụ chưa chạy, xám = tắt hoặc chưa lưu.
 const cameraStatus = ref(null)
+const cameraBadPolls = ref({})
 let cameraStatusTimer = null
 const loadCameraStatus = async () => {
     try {
         const { data } = await window.axios.get(route('settings.door-camera.status'))
         cameraStatus.value = data
+        // Đếm số lần hỏi liên tiếp mà camera vẫn chưa nhận hình; chỉ báo lỗi sau ~12 giây để khỏi nháy lỗi lúc đang khởi động.
+        const next = {}
+        for (const item of data?.configured_cameras || []) next[item.id] = item.receiving && data.online ? 0 : (cameraBadPolls.value[item.id] || 0) + 1
+        cameraBadPolls.value = next
     } catch {
         cameraStatus.value = null
     }
@@ -498,6 +503,76 @@ const cameraTone = (camera) => {
     if (!status.online) return { ...TONES.down, label: 'Dịch vụ camera chưa chạy' }
     if (saved.receiving) return { ...TONES.ok, label: 'Đang nhận hình' }
     return { ...TONES.wait, label: saved.message || 'Đang kiểm tra, chưa có hình' }
+}
+
+// Lỗi của từng camera + cách khắc phục, hiện ngay dưới thanh tab. Chỉ hiện khi camera đang bật, đã lưu và chưa nhận hình.
+const cameraProblem = (camera) => {
+    const status = cameraStatus.value
+    if (!status || !camera.enabled) return null
+    const saved = status.configured_cameras?.find(item => item.id === camera.id)
+    if (!saved || (cameraBadPolls.value[camera.id] || 0) < 3) return null
+    if (status.online && saved.receiving) return null
+
+    if (!status.online) {
+        if (status.auth_problem) {
+            return {
+                title: 'Dịch vụ camera bị máy chủ từ chối',
+                detail: status.auth_problem,
+                steps: ['Mở mục Camera cửa chạy nền bên dưới để lấy lệnh cài mới.', 'Chạy lại lệnh đó trên máy đang chạy dịch vụ camera, rồi bấm Lưu cài đặt.'],
+            }
+        }
+        return {
+            title: 'Dịch vụ camera chưa chạy',
+            detail: 'AI chưa gửi tín hiệu về máy chủ nên chưa đọc được hình từ camera này.',
+            steps: [
+                'Bấm Lưu cài đặt: hệ thống tự khởi động lại dịch vụ camera, chờ khoảng 30 giây.',
+                'Nếu vẫn báo đỏ, khởi động lại máy chủ bằng nút Khởi động lại ở bảng chức năng.',
+                'Máy chạy AI riêng (Camera cửa chạy nền): kiểm tra máy đó đang bật và cùng mạng với máy chủ.',
+            ],
+        }
+    }
+
+    const message = String(saved.message || '')
+    const host = String(camera.host || '').trim()
+    if (/Missing approved model/i.test(message)) {
+        return {
+            title: 'Thiếu mô hình nhận diện của AI',
+            detail: 'Dịch vụ camera đã chạy nhưng không tìm thấy tệp mô hình khuôn mặt.',
+            steps: ['Cài lại dịch vụ camera theo hướng dẫn trong Camera cửa chạy nền (lệnh cài sẽ tải đủ mô hình).', 'Sau khi cài xong bấm Lưu cài đặt.'],
+            raw: message,
+        }
+    }
+    if (/Cannot match with QLBH/i.test(message)) {
+        return {
+            title: 'AI đọc được hình nhưng không gọi được về POS',
+            detail: 'Dịch vụ camera không kết nối được tới máy chủ POS để đối chiếu khách hàng.',
+            steps: ['Kiểm tra địa chỉ máy chủ POS trong lệnh cài camera còn đúng (IP máy chủ có thể đã đổi).', 'Nếu đổi IP, lấy lệnh cài mới ở Camera cửa chạy nền và chạy lại.'],
+            raw: message,
+        }
+    }
+    if (/Cannot update overlays/i.test(message)) {
+        return {
+            title: 'Không cập nhật được khung nhận diện trên hình',
+            detail: 'Dịch vụ phát hình (MediaMTX) có thể chưa chạy.',
+            steps: ['Khởi động lại dịch vụ phát hình camera (MediaMTX) hoặc khởi động lại máy chủ.', 'Bấm Lưu cài đặt rồi chờ khoảng 30 giây.'],
+            raw: message,
+        }
+    }
+
+    const steps = []
+    if (!host && camera.brand !== 'custom') steps.push('Ô IP / tên miền đang trống: nhập địa chỉ IP của camera (xem trên đầu ghi hoặc ứng dụng của hãng).')
+    else steps.push(`Kiểm tra camera${host ? ` ${host}` : ''} đang bật và cùng mạng với máy chủ: thử mở IP đó trên trình duyệt hoặc ping từ máy chủ.`)
+    steps.push(camera.has_password || camera.password ? 'Kiểm tra lại tài khoản và mật khẩu (mật khẩu để trống là giữ mật khẩu cũ; nếu đã đổi mật khẩu trên camera, hãy nhập mật khẩu mới).' : 'Chưa có mật khẩu: nhập tài khoản và mật khẩu đăng nhập camera.')
+    if (camera.brand !== 'custom') steps.push(`Kiểm tra số Kênh = ${Number(camera.channel) || 1}${camera.brand === 'hikvision' ? ' (camera lẻ thường là 1; đầu ghi nhiều kênh thì mỗi camera một số)' : ''}, và camera cho phép RTSP (cổng 554).`)
+    else steps.push('Kiểm tra lại đường dẫn RTSP luồng chính và luồng phụ trong mục Đường dẫn RTSP tùy chọn.')
+    steps.push('Trong cài đặt camera, đặt luồng phụ (sub-stream) sang H.264, tắt H.265+ / Smart codec.')
+    steps.push('Sửa xong bấm Lưu cài đặt, chờ khoảng 15 giây để AI kết nối lại.')
+    return {
+        title: 'Chưa nhận được hình từ camera này',
+        detail: 'Dịch vụ camera đang chạy nhưng không đọc được luồng RTSP của camera này.',
+        steps,
+        raw: message && !/^Chưa nhận được khung hình/.test(message) ? message : '',
+    }
 }
 
 watch(() => activeModal.value === 'camera' && form.face_recognition_enabled, (visible) => {
@@ -1258,21 +1333,38 @@ const bankLockedText = computed(() =>
                         <h3 class="text-sm font-bold text-slate-900">Danh sách camera</h3>
                         <p class="mt-0.5 text-xs font-medium text-slate-500">{{ form.face_cameras.length }}/8 camera · cần luồng chính và sub-stream H.264</p>
                     </div>
-                    <div class="flex items-end gap-1 overflow-x-auto border-b border-slate-200 px-3" role="tablist" aria-label="Camera">
-                        <button
+                    <div class="flex items-end gap-1 overflow-x-auto overflow-y-hidden border-b border-slate-200 px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Camera">
+                        <div
                             v-for="(camera, index) in form.face_cameras"
                             :key="camera.id"
-                            type="button"
-                            role="tab"
-                            :aria-selected="camera.id === currentCameraId"
-                            :title="cameraTone(camera).label"
-                            class="-mb-px inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-t-lg border-b-2 px-3 py-2 text-xs font-bold transition"
-                            :class="[cameraTone(camera).text, camera.id === currentCameraId ? `${cameraTone(camera).border} bg-slate-50` : 'border-transparent hover:bg-slate-50']"
-                            @click="activeCameraId = camera.id"
+                            class="inline-flex shrink-0 items-center gap-1 rounded-t-lg border-b-2 pr-2 transition"
+                            :class="camera.id === currentCameraId ? `${cameraTone(camera).border} bg-slate-50` : 'border-transparent hover:bg-slate-50'"
                         >
-                            <span class="h-2 w-2 shrink-0 rounded-full" :class="cameraTone(camera).dot" aria-hidden="true" />
-                            {{ camera.name || `Camera ${index + 1}` }}
-                        </button>
+                            <button
+                                type="button"
+                                role="tab"
+                                :aria-selected="camera.id === currentCameraId"
+                                :title="cameraTone(camera).label"
+                                class="inline-flex items-center gap-1.5 whitespace-nowrap py-2 pl-3 pr-1 text-xs font-bold"
+                                :class="cameraTone(camera).text"
+                                @click="activeCameraId = camera.id"
+                            >
+                                <span class="h-2 w-2 shrink-0 rounded-full" :class="cameraTone(camera).dot" aria-hidden="true" />
+                                {{ camera.name || `Camera ${index + 1}` }}
+                            </button>
+                            <label class="relative inline-flex shrink-0 cursor-pointer items-center" :title="camera.enabled ? 'Đang bật, bấm để tắt camera' : 'Đang tắt, bấm để bật camera'">
+                                <input v-model="camera.enabled" type="checkbox" role="switch" class="peer sr-only" :aria-label="`Bật camera ${camera.name || index + 1}`">
+                                <span class="relative inline-flex h-4 w-7 rounded-full bg-slate-300 transition peer-checked:bg-emerald-600 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500 after:absolute after:left-0.5 after:top-0.5 after:h-3 after:w-3 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-3" />
+                            </label>
+                            <button
+                                v-if="camera.id === currentCameraId && camera.id !== 'door-1'"
+                                type="button"
+                                class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-rose-600 hover:bg-rose-50"
+                                title="Xóa camera"
+                                aria-label="Xóa camera"
+                                @click="removeCamera(index)"
+                            ><Trash2 :size="13" /></button>
+                        </div>
                         <button
                             type="button"
                             :disabled="form.face_cameras.length >= 8"
@@ -1283,17 +1375,23 @@ const bankLockedText = computed(() =>
                         ><Plus :size="15" /></button>
                     </div>
                     <div class="space-y-2 p-3">
-<div v-for="(camera, index) in form.face_cameras" v-show="camera.id === currentCameraId" :key="camera.id" role="tabpanel" class="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
-                            <div class="flex items-center gap-2">
-                                <FloatingInput v-model="camera.name" class="min-w-0 flex-1" :name="`face_cameras.${index}.name`" label="Tên camera" placeholder-text="Camera lối vào" />
-                                <label class="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-slate-600"><input v-model="camera.enabled" type="checkbox" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />Bật</label>
-                                <button v-if="camera.id !== 'door-1'" type="button" class="shrink-0 rounded-md border border-rose-200 bg-rose-50 p-2 text-rose-700" aria-label="Xóa camera" @click="removeCamera(index)"><Trash2 :size="14" /></button>
+<div v-for="(camera, index) in form.face_cameras" v-show="camera.id === currentCameraId" :key="camera.id" role="tabpanel" class="space-y-2">
+                            <div v-if="cameraProblem(camera)" class="rounded-lg border border-rose-200 bg-rose-50 p-3" role="alert">
+                                <p class="flex items-center gap-1.5 text-xs font-bold text-rose-700"><AlertTriangle :size="14" class="shrink-0" />{{ cameraProblem(camera).title }}</p>
+                                <p class="mt-1 text-xs text-rose-700/90">{{ cameraProblem(camera).detail }}</p>
+                                <p class="mt-2 text-[11px] font-bold uppercase tracking-wide text-rose-700/80">Cách khắc phục</p>
+                                <ol class="mt-1 list-decimal space-y-0.5 pl-4 text-xs leading-relaxed text-slate-700">
+                                    <li v-for="step in cameraProblem(camera).steps" :key="step">{{ step }}</li>
+                                </ol>
+                                <p v-if="cameraProblem(camera).raw" class="mt-2 break-words font-mono text-[11px] text-slate-500">Chi tiết kỹ thuật: {{ cameraProblem(camera).raw }}</p>
                             </div>
-                            <div class="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1.4fr_5rem]">
-                                <FloatingSelect v-model="camera.brand" :name="`face_cameras.${index}.brand`" label="Hãng" :options="cameraBrandOptions" :show-placeholder="false" />
-                                <FloatingInput v-model="camera.host" :name="`face_cameras.${index}.host`" label="IP / tên miền" placeholder-text="192.168.1.50" />
-                                <FloatingInput v-model.number="camera.channel" class="col-span-2 sm:col-span-1" :name="`face_cameras.${index}.channel`" type="number" min="1" max="64" label="Kênh" />
-                            </div>
+                            <fieldset :disabled="!camera.enabled" class="m-0 min-w-0 space-y-2 rounded-lg border border-slate-200 bg-white p-3 transition" :class="camera.enabled ? '' : 'opacity-50'">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <div class="w-full sm:w-36"><FloatingInput v-model="camera.name" :name="`face_cameras.${index}.name`" label="Tên camera" placeholder-text="Camera lối vào" /></div>
+                                <div class="min-w-0 flex-1 basis-40"><FloatingSelect v-model="camera.brand" :name="`face_cameras.${index}.brand`" label="Hãng" :options="cameraBrandOptions" :show-placeholder="false" /></div>
+                                <div class="min-w-0 flex-1 basis-36"><FloatingInput v-model="camera.host" :name="`face_cameras.${index}.host`" label="IP / tên miền" placeholder-text="192.168.1.50" /></div>
+                                <div class="w-16 shrink-0"><FloatingInput v-model.number="camera.channel" :name="`face_cameras.${index}.channel`" type="number" min="1" max="64" label="Kênh" /></div>
+</div>
                             <p v-if="camera.brand !== 'custom'" class="text-[11px] leading-relaxed text-slate-500">Đường dẫn RTSP (luồng chính và luồng phụ) tự tạo theo hãng, IP và kênh. Camera lạ không có trong danh sách: chọn <strong>Khác / tự nhập URL</strong>.</p>
                             <p v-if="camera.brand !== 'custom' && (form.errors[`face_cameras.${index}.snapshot_url`] || form.errors[`face_cameras.${index}.view_rtsp_url`])" class="text-xs text-rose-600">Chưa tạo được đường dẫn RTSP: kiểm tra IP/tên miền và kênh.</p>
                             <div v-if="camera.brand !== 'custom' || camera.snapshot_url" class="grid gap-2 sm:grid-cols-3">
@@ -1309,6 +1407,7 @@ const bankLockedText = computed(() =>
                                     <p v-if="form.errors[`face_cameras.${index}.view_rtsp_url`]" class="text-xs text-rose-600">{{ form.errors[`face_cameras.${index}.view_rtsp_url`] }}</p>
                                 </div>
                             </SettingCollapse>
+                            </fieldset>
                         </div>
                         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-[11px] font-medium text-slate-500">
                             <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-emerald-500" />Đang nhận hình</span>
@@ -1319,14 +1418,9 @@ const bankLockedText = computed(() =>
                     </div>
                 </section>
 
-                    <SettingCollapse title="Camera cửa chạy nền" description="AI chạy liên tục trên máy chủ, kể cả khi không mở POS.">
-                        <div class="space-y-3 p-4">
-                            <SettingSwitch
-                                v-model="form.face_door_camera_enabled"
-                                title="Dùng camera cửa chạy nền"
-                                description="Tắt: chỉ dùng camera của máy POS khi mở POS."
-                            />
-                            <DoorCameraSetup v-if="form.face_door_camera_enabled && door_camera" :info="door_camera" />
+                    <SettingCollapse v-model="form.face_door_camera_enabled" switchable title="Camera cửa chạy nền" description="AI chạy liên tục trên máy chủ, kể cả khi không mở POS.">
+                        <div v-if="form.face_door_camera_enabled && door_camera" class="p-4">
+                            <DoorCameraSetup :info="door_camera" />
                         </div>
                     </SettingCollapse>
 

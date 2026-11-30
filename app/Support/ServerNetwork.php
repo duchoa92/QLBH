@@ -53,7 +53,7 @@ class ServerNetwork
     public static function helperHint(): string
     {
         return self::isWindows()
-            ? 'Mở PowerShell "Run as administrator" tại thư mục QLBH và chạy: powershell -ExecutionPolicy Bypass -File scripts\\install-windows-helper.ps1'
+            ? 'Bấm đúp file cai-tro-giup-windows.bat trong thư mục QLBH, chọn Yes khi Windows hỏi quyền, rồi quay lại đây bấm Thử lại.'
             : 'Chạy một lần trên máy chủ: sudo bash scripts/install-network-helper.sh (hoặc scripts/update.sh).';
     }
 
@@ -62,7 +62,7 @@ class ServerNetwork
     {
         if (self::isWindows()) {
             if (! is_file(self::windowsScript()) || ! is_dir(self::inbox()) || ! is_writable(self::inbox())) {
-                return ['supported' => false, 'message' => 'Máy chủ chưa cài trợ giúp. Mở PowerShell "Run as administrator" tại thư mục QLBH và chạy một lần: powershell -ExecutionPolicy Bypass -File scripts\\install-windows-helper.ps1'];
+                return ['supported' => false, 'message' => 'Máy chủ chưa cài trợ giúp. Trên máy chủ, bấm đúp file cai-tro-giup-windows.bat trong thư mục QLBH và chọn Yes khi Windows hỏi quyền (chỉ làm một lần), rồi bấm Thử lại.'];
             }
 
             return ['supported' => true, 'message' => ''];

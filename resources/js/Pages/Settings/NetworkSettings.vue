@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { Network, RefreshCw } from 'lucide-vue-next'
+import { Check, Loader2, Network, RefreshCw } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import FloatingInput from '@/Components/UI/FloatingInput.vue'
 import { useConfirm } from '@/Composables/useConfirm'
@@ -20,6 +20,9 @@ const mode = ref('static')       // static = IP tĩnh (tự chọn) | dhcp = IP 
 let modeTouched = false
 const phase = ref('idle')       // idle | changing | moved | failed | timeout
 let oldDownSince = 0
+const serverGone = ref(false)   // máy chủ ở địa chỉ cũ đã ngắt kết nối
+const elapsed = ref(0)          // số giây đã chờ
+let tickTimer = null
 const resultMessage = ref('')
 const targetOrigin = ref('')
 let pollTimer = null
@@ -28,6 +31,8 @@ let pollStartedAt = 0
 const toInt = ip => ip.split('.').reduce((n, part) => n * 256 + Number(part), 0)
 const validIp = ip => /^(\d{1,3})(\.\d{1,3}){3}$/.test(ip) && ip.split('.').every(part => Number(part) <= 255)
 
+let scanRetries = 0
+let statusSaysRunning = false
 const scan = async () => {
     loading.value = true
     error.value = ''
@@ -39,10 +44,18 @@ const scan = async () => {
         else if (data.error) error.value = data.error
         else if (data.status?.state === 'running' && Date.now() / 1000 - data.status.time < 300) { phase.value = 'changing'; startPolling(data.status.new_ip) }
         else announceLastResult(data.status)
+        scanRetries = 0
     } catch (e) {
-        error.value = e.response?.data?.message || 'Không quét được mạng lúc này.'
+        // Vừa chuyển sang IP mới thì Apache/dịch vụ mạng có thể còn đang khởi động lại: tự thử lại vài lần thay vì báo lỗi ngay.
+        if (!e.response?.data?.message && scanRetries < 4) {
+            scanRetries++
+            window.setTimeout(scan, 4000)
+            return
+        }
+        scanRetries = 0
+        error.value = e.response?.data?.message || 'Không quét được mạng lúc này. Máy chủ có thể đang khởi động lại dịch vụ sau khi đổi IP: bấm Thử lại sau ít giây.'
     } finally {
-        loading.value = false
+        if (scanRetries === 0) loading.value = false
     }
 }
 
@@ -132,15 +145,25 @@ const startPolling = (ip) => {
     setTarget(ip)
     pollStartedAt = Date.now()
     oldDownSince = 0
+    serverGone.value = false
+    elapsed.value = 0
+    clearInterval(tickTimer)
+    tickTimer = window.setInterval(() => { elapsed.value = Math.floor((Date.now() - pollStartedAt) / 1000) }, 1000)
+    statusSaysRunning = false
     clearInterval(pollTimer)
     pollTimer = window.setInterval(poll, 3000)
 }
 const goToNewAddress = () => {
+    if (!pollTimer) return
     stopPolling()
     toast.success(`Đổi IP thành công. Đang chuyển sang ${targetOrigin.value.replace(/^https?:\/\//, '')}...`)
     window.setTimeout(() => { window.location.href = `${targetOrigin.value}/settings?section=network` }, 1200)
 }
 const poll = async () => {
+    if (phase.value === 'changing' && targetOrigin.value && Date.now() - pollStartedAt > 45000 && !statusSaysRunning) {
+        goToNewAddress()
+        return
+    }
     if (Date.now() - pollStartedAt > 4 * 60 * 1000) {
         stopPolling(); phase.value = 'timeout'
         toast.warning('Chưa thấy máy chủ ở địa chỉ mới. Máy có thể đã tự quay về IP cũ.')
@@ -148,10 +171,13 @@ const poll = async () => {
     }
     let reachable = false
     try {
-        const { data } = await window.axios.get(route('settings.network.status'), { timeout: 4000 })
+        const { data } = await window.axios.get(route('settings.network.status'), { timeout: 4000, headers: { Accept: 'application/json' } })
+        if (!data || typeof data !== 'object' || !('status' in data)) throw new Error('not-server')
         reachable = true
         oldDownSince = 0
+        serverGone.value = false
         const status = data.status
+        statusSaysRunning = status?.state === 'running'
         if (status?.state === 'failed') {
             stopPolling(); phase.value = 'failed'
             resultMessage.value = status.message || 'Không đổi được IP, máy giữ nguyên IP cũ.'
@@ -165,7 +191,7 @@ const poll = async () => {
             scan()
             return
         }
-    } catch { if (!oldDownSince) oldDownSince = Date.now() }
+    } catch { if (!oldDownSince) oldDownSince = Date.now(); serverGone.value = true }
     if (reachable) return
     try {
         // IP động: chưa biết địa chỉ mới nên không thể gọi thử; chỉ báo sau khi địa chỉ cũ mất liên lạc.
@@ -173,13 +199,33 @@ const poll = async () => {
         await fetch(`${targetOrigin.value}/login`, { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(3000) })
         goToNewAddress()
     } catch {
+        // Địa chỉ cũ đã mất liên lạc ~12 giây và đã biết IP mới: tự chuyển sang luôn. Trình duyệt chưa tin chứng chỉ HTTPS thì
+        // không "gọi thử" được ở trên, nhưng mở thẳng trang thì vẫn vào được (có thể hiện cảnh báo chứng chỉ một lần).
+        if (phase.value === 'changing' && targetOrigin.value && oldDownSince && Date.now() - oldDownSince > 12000) {
+            goToNewAddress()
+            return
+        }
         if (phase.value === 'changing' && oldDownSince && Date.now() - oldDownSince > 20000) {
             phase.value = 'moved'
             toast.success(targetOrigin.value ? 'Máy chủ đã đổi IP. Bấm "Mở địa chỉ mới" để tiếp tục.' : 'Máy chủ đã chuyển sang IP động. Xem IP mới trên router hoặc màn hình máy chủ.')
         }
     }
 }
-const stopPolling = () => { clearInterval(pollTimer); pollTimer = null }
+const stopPolling = () => { clearInterval(pollTimer); pollTimer = null; clearInterval(tickTimer); tickTimer = null }
+
+// Các bước hiển thị trong lúc chờ (ước theo thời gian + việc máy chủ cũ đã ngắt), để người dùng biết hệ thống không bị treo.
+const steps = computed(() => {
+    const gone = serverGone.value
+    const list = [
+        { label: 'Đã gửi yêu cầu cho máy chủ', done: true },
+        { label: 'Máy chủ đổi địa chỉ IP', done: gone || elapsed.value > 10 },
+        { label: 'Cấp lại chứng chỉ HTTPS, khởi động lại dịch vụ web', done: gone && elapsed.value > 25 },
+        { label: targetOrigin.value ? 'Chờ địa chỉ mới sẵn sàng, rồi tự chuyển trang' : 'Chờ router cấp IP mới', done: false },
+    ]
+    const active = list.findIndex(item => !item.done)
+    return list.map((item, index) => ({ ...item, active: index === active }))
+})
+const progressPercent = computed(() => Math.min(95, Math.round((elapsed.value / 60) * 100)))
 
 const retry = () => { phase.value = 'idle'; resultMessage.value = ''; scan() }
 onMounted(scan)
@@ -197,9 +243,23 @@ onBeforeUnmount(stopPolling)
 
         <template v-else-if="info">
             <!-- Đang đổi IP -->
-            <div v-if="phase === 'changing'" class="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
-                <p class="font-bold">{{ targetOrigin ? `Đang đổi IP sang ${targetOrigin.replace(/^https?:\/\//, '')}...` : 'Đang chuyển sang IP động, chờ router cấp IP...' }}</p>
-                <p>Kết nối có thể ngắt vài chục giây. Trang sẽ tự chuyển sang địa chỉ mới khi máy chủ sẵn sàng (cần đăng nhập lại vì địa chỉ khác). Nếu mất mạng, máy tự quay về IP cũ.</p>
+            <div v-if="phase === 'changing'" class="space-y-3 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900" role="status" aria-live="polite">
+                <div class="flex items-start justify-between gap-2">
+                    <p class="flex items-center gap-2 font-bold"><Loader2 :size="16" class="shrink-0 animate-spin" />{{ targetOrigin ? `Đang đổi IP sang ${targetOrigin.replace(/^https?:\/\//, '')}` : 'Đang chuyển sang IP động' }}</p>
+                    <a v-if="targetOrigin" :href="`${targetOrigin}/settings?section=network`" class="shrink-0 rounded-lg border border-blue-300 bg-white px-2.5 py-1 text-xs font-bold text-blue-800 hover:bg-blue-100">Mở địa chỉ mới</a>
+                </div>
+                <div class="h-2 overflow-hidden rounded-full bg-blue-100" aria-hidden="true">
+                    <div class="h-full rounded-full bg-blue-600 transition-all duration-1000" :style="{ width: progressPercent + '%' }" />
+                </div>
+                <ol class="space-y-1.5 text-xs">
+                    <li v-for="step in steps" :key="step.label" class="flex items-center gap-2" :class="step.done ? 'text-emerald-700' : step.active ? 'font-bold text-blue-900' : 'text-blue-900/50'">
+                        <Check v-if="step.done" :size="14" class="shrink-0" />
+                        <Loader2 v-else-if="step.active" :size="14" class="shrink-0 animate-spin" />
+                        <span v-else class="h-3.5 w-3.5 shrink-0 rounded-full border border-blue-300" />
+                        {{ step.label }}
+                    </li>
+                </ol>
+                <p class="text-xs text-blue-900/80">Đã chờ {{ elapsed }} giây. Việc này thường mất 30-60 giây, kết nối có thể ngắt trong lúc đó. Vui lòng không đóng trang: trang sẽ tự chuyển sang địa chỉ mới (cần đăng nhập lại vì địa chỉ khác). Nếu mất mạng, máy tự quay về IP cũ.</p>
             </div>
             <div v-if="phase === 'moved'" class="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
                 <p v-if="targetOrigin" class="font-bold">Đã đổi IP. Máy chủ đang dùng {{ targetOrigin.replace(/^https?:\/\//, '') }}.</p>

@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Cài "trợ giúp" để trang Cài đặt → Mạng & máy chủ đổi được IP, khởi động lại, tắt máy Windows mà không cần gõ lệnh.
     Chạy PowerShell "Run as administrator":  powershell -ExecutionPolicy Bypass -File scripts\install-windows-helper.ps1
@@ -22,7 +22,7 @@ New-Item -ItemType Directory -Force -Path $bin, $inbox | Out-Null
 Stop-ScheduledTask -TaskName 'QLBH Helper' -ErrorAction SilentlyContinue
 Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*QLBH\bin\windows-helper.ps1*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 
-foreach ($name in 'windows-network.ps1', 'windows-helper.ps1') {
+foreach ($name in 'windows-network.ps1', 'windows-helper.ps1', 'windows-https.ps1') {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination (Join-Path $bin $name) -Force
 }
 [IO.File]::WriteAllText((Join-Path $base 'app_dir.txt'), $projectRoot, [Text.Encoding]::ASCII)

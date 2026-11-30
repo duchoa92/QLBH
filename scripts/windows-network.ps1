@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Quét mạng, hiện IP dùng được / không dùng được, cố định hoặc đổi IP máy Windows chạy QLBH (tương đương set-static-ip.sh trên Ubuntu).
 
@@ -32,7 +32,9 @@ param(
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 
-$Base = Join-Path $env:ProgramData 'QLBH'
+# Tiến trình PHP (Apache) có thể không có biến môi trường ProgramData/TEMP: tự lấy thư mục chuẩn thay vì để null.
+$ProgramDataDir = if ($env:ProgramData) { $env:ProgramData } elseif ($env:ALLUSERSPROFILE) { $env:ALLUSERSPROFILE } else { 'C:\ProgramData' }
+$Base = Join-Path $ProgramDataDir 'QLBH'
 $StatusFile = Join-Path $Base 'network-change.json'
 $ReqFile = Join-Path $Base 'inbox\ip-change.req'
 $Utf8NoBom = New-Object System.Text.UTF8Encoding $false
@@ -295,24 +297,53 @@ function Update-App([string] $old, [string] $new) {
         # Bỏ cache cấu hình để Laravel đọc lại .env (không chạy mã PHP của dự án bằng quyền cao).
         Remove-Item -LiteralPath (Join-Path $ProjectRoot 'bootstrap\cache\config.php') -Force -ErrorAction SilentlyContinue
     }
-    # Chứng chỉ HTTPS gắn với IP: cấp lại (CA gốc giữ nguyên nên điện thoại không phải cài lại).
-    $sslDir = Join-Path $LaragonRoot 'etc\ssl\qlbh'
-    if ((Test-Path (Join-Path $sslDir 'rootCA.key')) -and (Test-Path (Join-Path $sslDir 'rootCA.crt'))) {
+    # Mạng mới: đặt Private + mở lại cổng 80/443 (đổi IP/mạng khiến Windows coi là mạng Public => điện thoại bị chặn).
+    try {
+        $cfg = Get-NetIPConfiguration -ErrorAction SilentlyContinue | Where-Object { $_.IPv4Address -and $_.IPv4Address[0].IPAddress -eq $new } | Select-Object -First 1
+        if ($cfg) { Set-NetConnectionProfile -InterfaceIndex $cfg.InterfaceIndex -NetworkCategory Private -ErrorAction Stop }
+        foreach ($port in 80, 443) {
+            $name = "QLBH port $port"
+            Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
+            New-NetFirewallRule -DisplayName $name -Direction Inbound -Protocol TCP -LocalPort $port -Action Allow -Profile Private,Domain | Out-Null
+        }
+        Write-Host '  ✓ Mạng đặt là Private, đã mở lại cổng 80/443 cho mạng nội bộ.' -ForegroundColor Green
+    } catch { Write-Host ('  ✗ Chưa chỉnh được tường lửa/loại mạng: ' + $_.Exception.Message) -ForegroundColor Red }
+
+    # Chứng chỉ HTTPS + vhost Apache theo IP mới (CA gốc giữ nguyên nên điện thoại không phải cài lại chứng chỉ).
+    $https = Join-Path $PSScriptRoot 'windows-https.ps1'
+    if (Test-Path $https) {
         try {
-            $openssl = (Get-Command openssl -ErrorAction SilentlyContinue).Source
-            if (-not $openssl) { $openssl = Get-ChildItem (Join-Path $LaragonRoot 'bin') -Recurse -Filter openssl.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName }
-            if (-not $openssl) { throw 'không tìm thấy openssl.exe' }
-            $tmp = Join-Path $env:TEMP ('qlbh-cert-' + [guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Force -Path $tmp | Out-Null
-            Invoke-Native $openssl @('genrsa', '-out', "$tmp\server.key", '2048')
-            Invoke-Native $openssl @('req', '-new', '-key', "$tmp\server.key", '-subj', "/CN=$new", '-out', "$tmp\server.csr")
-            [IO.File]::WriteAllText("$tmp\server.ext", "subjectAltName=IP:$new,IP:127.0.0.1,DNS:localhost`nbasicConstraints=CA:FALSE`nkeyUsage=digitalSignature,keyEncipherment`nextendedKeyUsage=serverAuth`n", [Text.Encoding]::ASCII)
-            Invoke-Native $openssl @('x509', '-req', '-in', "$tmp\server.csr", '-CA', "$sslDir\rootCA.crt", '-CAkey', "$sslDir\rootCA.key", '-CAcreateserial', '-out', "$tmp\server.crt", '-days', '825', '-sha256', '-extfile', "$tmp\server.ext")
-            Copy-Item "$tmp\server.key" "$sslDir\server.key" -Force; Copy-Item "$tmp\server.crt" "$sslDir\server.crt" -Force
-            Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
-            [void](Replace-IpInFile (Join-Path $LaragonRoot 'etc\apache2\sites-enabled\00-qlbh-ssl.conf') $old $new)
-            Write-Host "  ✓ Đã cấp lại chứng chỉ HTTPS cho $new. Trong Laragon bấm Stop All rồi Start All để Apache nạp chứng chỉ mới." -ForegroundColor Green
-        } catch { Write-Host ('  ✗ Cấp lại chứng chỉ HTTPS thất bại (giữ chứng chỉ cũ): ' + $_.Exception.Message) -ForegroundColor Red }
-    }
+            & $https -LaragonRoot $LaragonRoot -IpAddress $new -ProjectRoot $ProjectRoot *>&1 | ForEach-Object { Write-Host "    $_" }
+            Write-Host "  ✓ Đã cấp lại chứng chỉ HTTPS và vhost Apache cho $new." -ForegroundColor Green
+        } catch { Write-Host ('  ✗ Cấp lại chứng chỉ HTTPS thất bại: ' + $_.Exception.Message) -ForegroundColor Red }
+    } else { Write-Host '  ! Thiếu windows-https.ps1 trong ProgramData\QLBH\bin: chạy lại cai-tro-giup-windows.bat để cài đủ.' -ForegroundColor Yellow }
+
+    Restart-Apache
+}
+
+# Khởi động lại Apache để nạp vhost + chứng chỉ mới (Apache chạy dạng dịch vụ Windows hoặc do Laragon mở).
+function Restart-Apache {
+    try {
+        $svc = Get-Service -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'Apache*' -and $_.Status -eq 'Running' } | Select-Object -First 1
+        if ($svc) { Restart-Service -Name $svc.Name -Force; Write-Host "  ✓ Đã khởi động lại dịch vụ $($svc.Name)." -ForegroundColor Green; return }
+        $procs = @(Get-CimInstance Win32_Process -Filter "Name='httpd.exe'" -ErrorAction SilentlyContinue)
+        if ($procs.Count -eq 0) { Write-Host '  Apache chưa chạy: sẽ nạp cấu hình mới khi bạn bấm Start All trong Laragon.'; return }
+        $ids = $procs | ForEach-Object { $_.ProcessId }
+        $master = $procs | Where-Object { $ids -notcontains $_.ParentProcessId } | Select-Object -First 1
+        $exe = [string]$master.ExecutablePath
+        $cl = ([string]$master.CommandLine).Trim()
+        $rest = if ($cl.StartsWith('"')) { $cl.Substring($cl.IndexOf('"', 1) + 1).Trim() } else { $i = $cl.IndexOf(' '); if ($i -gt 0) { $cl.Substring($i + 1).Trim() } else { '' } }
+        $test = & cmd.exe /c ('"' + $exe + '" ' + $rest + ' -t 2>&1') | Out-String
+        if ($test -notmatch 'Syntax OK') { Write-Host ('  ✗ Cấu hình Apache có lỗi, KHÔNG khởi động lại: ' + $test.Trim()) -ForegroundColor Red; return }
+        $procs | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        for ($i = 0; $i -lt 20 -and (Get-Process httpd -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }
+        $startArgs = @{ FilePath = $exe; WorkingDirectory = (Split-Path $exe); WindowStyle = 'Hidden' }
+        if ($rest) { $startArgs.ArgumentList = $rest }
+        Start-Process @startArgs
+        Start-Sleep -Seconds 3
+        if (Get-NetTCPConnection -LocalPort 443 -State Listen -ErrorAction SilentlyContinue) { Write-Host '  ✓ Đã khởi động lại Apache với cấu hình mới.' -ForegroundColor Green }
+        else { Write-Host '  ! Apache chưa nghe cổng 443: mở Laragon bấm Stop All rồi Start All.' -ForegroundColor Yellow }
+    } catch { Write-Host ('  ✗ Chưa khởi động lại được Apache: ' + $_.Exception.Message + ' — bấm Stop All / Start All trong Laragon.') -ForegroundColor Red }
 }
 
 # ---------- Đặt IP tĩnh / quay lại DHCP ----------

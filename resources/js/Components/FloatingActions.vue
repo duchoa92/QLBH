@@ -199,8 +199,8 @@ const panelClass = computed(() => [
                     <span class="whitespace-nowrap text-left leading-tight">Tìm toàn hệ thống</span>
                 </button>
                 <div v-if="canPower" class="floating-actions__power">
-                    <button type="button" title="Khởi động lại hệ thống" aria-label="Khởi động lại hệ thống" class="floating-actions__power-btn" @click.stop="askPower('restart')"><RotateCw /><span class="floating-actions__power-label">Khởi động lại hệ thống</span></button>
-                    <button type="button" title="Tắt hệ thống" aria-label="Tắt hệ thống" class="floating-actions__power-btn is-off" @click.stop="askPower('shutdown')"><Power /><span class="floating-actions__power-label">Tắt hệ thống</span></button>
+                    <button type="button" title="Khởi động lại hệ thống" aria-label="Khởi động lại hệ thống" class="floating-actions__power-btn" @click.stop="askPower('restart')"><RotateCw /><span class="floating-actions__power-label">Khởi động lại</span></button>
+                    <button type="button" title="Tắt hệ thống" aria-label="Tắt hệ thống" class="floating-actions__power-btn is-off" @click.stop="askPower('shutdown')"><Power /><span class="floating-actions__power-label">Tắt</span></button>
                 </div>
             </div>
         </Transition>
@@ -282,23 +282,21 @@ const panelClass = computed(() => [
     border: 1px solid rgb(203 213 225); border-radius: 0.75rem; padding: 0.5rem 0.75rem; font-size: 0.75rem; font-weight: 600; color: rgb(71 85 105); transition: background 0.15s ease;
 }
 .floating-actions__search:last-child { margin-bottom: 0; }
-/* Hàng nút nguồn. Quy tắc cơ bản đặt TRƯỚC khối @media, nếu không sẽ đè mất kiểu "có chữ" và nút bị vỡ.
-   Màn hình nhỏ: hai nút vuông chỉ có biểu tượng. Từ 640px: mỗi nút một hàng, biểu tượng + chữ. */
-.floating-actions__power { margin-top: 0.375rem; display: flex; flex-direction: row; justify-content: flex-end; gap: 0.375rem; }
+/* Hàng nút nguồn: luôn hai nút cùng một hàng, biểu tượng + chữ ngắn ("Khởi động lại", "Tắt"). */
+.floating-actions__power { margin-top: 0.375rem; display: flex; flex-direction: row; gap: 0.375rem; container-type: inline-size; }
 .floating-actions__power-btn {
-    display: flex; flex: 0 0 auto; height: 2rem; width: 2rem; align-items: center; justify-content: center; gap: 0.5rem; padding: 0;
-    border: 1px solid rgb(203 213 225); border-radius: 0.625rem; background: transparent; color: rgb(71 85 105);
+    display: flex; flex: 1 1 0; min-width: 0; min-height: 2.25rem; align-items: center; justify-content: center; gap: 0.4rem; padding: 0.4rem 0.5rem;
+    border: 1px solid rgb(203 213 225); border-radius: 0.75rem; background: transparent; color: rgb(71 85 105);
     font-size: 0.75rem; font-weight: 600; line-height: 1.1rem; white-space: nowrap; transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 .floating-actions__power-btn svg { height: 0.95rem; width: 0.95rem; flex-shrink: 0; }
 .floating-actions__power-btn:hover { background: rgb(241 245 249); }
 .floating-actions__power-btn.is-off { color: rgb(220 38 38); border-color: rgb(254 202 202); }
 .floating-actions__power-btn.is-off:hover { background: rgb(254 242 242); }
-.floating-actions__power-label { display: none; }
-@media (min-width: 640px) {
-    .floating-actions__power { flex-direction: column; justify-content: flex-start; gap: 0.25rem; }
-    .floating-actions__power-btn { width: 100%; height: auto; min-height: 2.25rem; justify-content: flex-start; padding: 0.4rem 0.75rem; border-radius: 0.75rem; }
-    .floating-actions__power-label { display: inline; }
+/* Bảng hẹp: chỉ còn biểu tượng, không để chữ tràn/vỡ nút. */
+@container (max-width: 15.5rem) {
+    .floating-actions__power-label { display: none; }
+    .floating-actions__power-btn { padding: 0.4rem; }
 }
 .floating-actions__search:hover { background: rgb(241 245 249); }
 

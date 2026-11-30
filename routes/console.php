@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Schedule;
 Schedule::call(fn () => Cache::forever('scheduler.heartbeat', now()->timestamp))->everyMinute()->name('scheduler-heartbeat');
 // runInBackground: sao lưu có thể chạy vài phút, không để nó chặn nhịp tim và các việc khác của schedule:run.
 Schedule::command('backup:scheduled')->everyMinute()->withoutOverlapping(60)->runInBackground();
+// Camera/nhận diện: chỉ chạy khi Cài đặt bật; tự bật lại sau khi khởi động máy, tự dừng khi Cài đặt tắt.
+Schedule::command('camera-platform:watch')->everyTwoMinutes()->withoutOverlapping(10)->runInBackground();
 Schedule::command('work-shifts:prune')->dailyAt('00:10')->withoutOverlapping();
 Schedule::command('exports:prune')->dailyAt('00:20')->withoutOverlapping();
 Schedule::command('customer-visits:prune')->dailyAt('00:30')->withoutOverlapping();
